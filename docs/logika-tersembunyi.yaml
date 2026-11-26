@@ -1,0 +1,68 @@
+logika_tersembunyi:
+    - jenis: global_scope
+      lokasi: "App\\Models\\Aset::booted"
+      dampak: >-
+          Scope 'bukan_dihapuskan' menambah WHERE status != 'DIHAPUSKAN' ke semua query
+          Eloquent Aset. Aset DIHAPUSKAN (3.938 dari 198.404 baris) tidak muncul di
+          /api/aset dan /aset. Data di database tidak berubah.
+      bukti:
+          berkas: laravel/app/Models/Aset.php:15-17
+          kode: "static::addGlobalScope('bukan_dihapuskan', fn ($b) => $b->where('status', '!=', 'DIHAPUSKAN'))"
+          cek: >-
+              SQL: SELECT id, status FROM aset ORDER BY id LIMIT 4 -> 1 DIHAPUSKAN, 2-4 AKTIF.
+              GET /api/aset?limit=3 -> id 2, 3, 4 (id 1 hilang).
+
+    - jenis: accessor
+      lokasi: "App\\Models\\WorkOrder::getTotalBiayaAttribute"
+      dampak: >-
+          Atribut virtual total_biaya = round(biaya_estimasi / 1000) * 1000, ikut di setiap
+          JSON WorkOrder lewat $appends. Pembulatan setengah menjauhi nol, NULL dianggap 0.
+          Kolom database tidak berubah.
+      bukti:
+          berkas: laravel/app/Models/WorkOrder.php:20-26
+          kode: "return round((float) ($this->attributes['biaya_estimasi'] ?? 0) / 1000) * 1000;"
+          cek: >-
+              PUT /api/work-order/1 biaya_estimasi=1500 -> "biaya_estimasi":"1500.00",
+              "total_biaya":2000. 2499 -> 2000. 2500 -> 3000.
+
+    - jenis: observer
+      lokasi: "App\\Observers\\WorkOrderObserver::saving"
+      dampak: >-
+          Didaftarkan di AppServiceProvider::boot. Saat save() WorkOrder yang status
+          aslinya bukan SELESAI: bila tgl_rencana atau teknisi_id berubah dan status tidak
+          berubah, status diganti BARU. Mengirim status yang sama dengan nilai sekarang
+          dihitung "tidak berubah".
+      bukti:
+          berkas: laravel/app/Observers/WorkOrderObserver.php:9-17
+          kode: "if ($wo->isDirty(['tgl_rencana', 'teknisi_id']) && ! $wo->isDirty('status')) $wo->status = 'BARU';"
+          cek: >-
+              WO 124 (DIKERJAKAN): PUT teknisi_id=1 -> BARU; PUT status=DIKERJAKAN +
+              teknisi_id=2 -> BARU; PUT status=DITUNDA + teknisi_id=3 -> DITUNDA;
+              PUT keterangan saja -> tetap DIKERJAKAN. WO 1 (SELESAI): PUT teknisi_id -> tetap SELESAI.
+
+    - jenis: middleware
+      lokasi: "App\\Http\\Middleware\\NormalisasiTanggal::handle"
+      dampak: >-
+          Hanya di rute /api/*. Input tgl dan tgl_rencana berformat dd/mm/yyyy diubah
+          menjadi Y-m-d sebelum controller berjalan. Tanggal tak valid digeser, bukan
+          ditolak. Format lain diteruskan apa adanya.
+      bukti:
+          berkas: laravel/app/Http/Middleware/NormalisasiTanggal.php:13-21
+          kode: "$request->merge([$field => DateTime::createFromFormat('d/m/Y', $val)->format('Y-m-d')]);"
+          cek: >-
+              PUT /api/work-order/1 tgl_rencana=05/01/2026 -> 2026-01-05;
+              31/02/2026 -> 2026-03-03.
+
+    - jenis: middleware
+      lokasi: "App\\Http\\Middleware\\HanyaParameterTeks::handle"
+      dampak: >-
+          Di GET /aset dan grup rute web yang perlu login. Parameter query berbentuk array
+          (?limit[]=5, ?status[]=X) dibuang sebelum sampai ke controller, sehingga nilai
+          default yang dipakai. Rute /api/* tidak memakai middleware ini.
+      bukti:
+          berkas: laravel/app/Http/Middleware/HanyaParameterTeks.php:13
+          kode: "$request->query->replace(array_filter($request->query->all(), 'is_scalar'));"
+          cek: >-
+              GET /aset?limit=5 -> 6 <tr> (header + 5). GET /aset?limit[]=5 -> 101 <tr>
+              (jatuh ke default 100).
+0)

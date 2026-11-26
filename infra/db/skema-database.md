@@ -1,0 +1,125 @@
+# Skema Database `inventori_dev`
+
+## 1. Daftar Tabel, View, dan Kolom (115 objek)
+
+- **akses_gudang** (8 baris): nama_role text, gudang_id integer
+- **aset** (198404 baris): id integer, kd_ast character varying, nama character varying, id_kat integer, id_vendor integer, lokasi_id integer, kd_kond character, status character varying, nilai_beli numeric, tgl_beli_txt character varying, diubah_pada timestamp without time zone, fld1 character varying
+- **aset_bak** (4000 baris): id integer, kd_ast character varying, nama character varying, id_kat integer, id_vendor integer, lokasi_id integer, kd_kond character, status character varying, nilai_beli numeric, tgl_beli_txt character varying, diubah_pada timestamp without time zone, fld1 character varying
+- **aset_status_log** (0 baris): id bigint, id_aset integer, status_lama character varying, status_baru character varying, waktu timestamp without time zone
+- **barang** (20000 baris): id integer, kd_brg character varying, nama character varying, id_kat integer, satuan character varying, kd_jns character, sts character, aktif boolean, stok_min numeric, stok_total numeric, harga_beli_terakhir numeric, fld1 character varying, fld2 character varying, fld3 character varying, tgl_input timestamp without time zone, diubah_pada timestamp without time zone
+- **barang_bak** (1976 baris): id integer, kd_brg character varying, nama character varying, id_kat integer, satuan character varying, kd_jns character, sts character, aktif boolean, stok_min numeric, stok_total numeric, harga_beli_terakhir numeric, fld1 character varying, fld2 character varying, fld3 character varying, tgl_input timestamp without time zone, diubah_pada timestamp without time zone
+- **barang_kembar_arsip** (1740 baris): id integer, kd_brg character varying, nama character varying, id_kat integer, satuan character varying, kd_jns character, sts character, aktif boolean, stok_min numeric, stok_total numeric, harga_beli_terakhir numeric, fld1 character varying, fld2 character varying, fld3 character varying, tgl_input timestamp without time zone, diubah_pada timestamp without time zone
+- **barang_old** (2857 baris): id integer, kd_brg character varying, nama character varying, id_kat integer, satuan character varying, kd_jns character, sts character, aktif boolean, stok_min numeric, stok_total numeric, harga_beli_terakhir numeric, fld1 character varying, fld2 character varying, fld3 character varying, tgl_input timestamp without time zone, diubah_pada timestamp without time zone
+- **checklist_item** (240 baris): id integer, checklist_id integer, urutan integer, uraian character varying
+- **checklist_perawatan** (30 baris): id integer, id_kat integer, nama character varying
+- **departemen** (12 baris): id integer, kode character varying, nama character varying
+- **garansi** (28571 baris): id integer, id_aset integer, id_vendor integer, mulai date, selesai date
+- **gudang** (8 baris): id integer, kd_gdg character varying, nama character varying, kota character varying, aktif boolean, fld1 character varying
+- **gudang_bak** (8 baris): id integer, kd_gdg character varying, nama character varying, kota character varying, aktif boolean, fld1 character varying
+- **harga_standar** (20000 baris): barang_id integer, harga numeric, berlaku_mulai date, diubah_oleh character varying, diubah_pada timestamp without time zone
+- **harga_standar_bak** (20000 baris): barang_id integer, harga numeric, berlaku_mulai date, diubah_oleh character varying, diubah_pada timestamp without time zone
+- **jadwal_perawatan** (196029 baris): id integer, id_aset integer, periode date, tgl_jadwal date, jenis character varying, dibuat_pada timestamp without time zone
+- **kalibrasi** (40000 baris): id integer, id_aset integer, tgl date, hasil character varying, berlaku_sampai date, petugas character varying
+- **kategori_aset** (30 baris): id integer, nama character varying, interval_perawatan_hari integer, butuh_kalibrasi boolean
+- **kategori_barang** (25 baris): id integer, kd_kat character varying, nama character varying, metode_nilai character, fld1 character varying
+- **kategori_barang_old** (25 baris): id integer, kd_kat character varying, nama character varying, metode_nilai character, fld1 character varying
+- **koreksi_saldo_t13** (41745 baris): barang_id integer, gudang_id integer, qty_lama numeric, qty_mutasi numeric, diubah_oleh character varying, diubah_pada timestamp without time zone, penyebab text, dikoreksi_pada timestamp with time zone
+- **lampiran** (1000 baris): id integer, tabel character varying, ref_id integer, nama_file character varying, path character varying
+- **log_aktivitas** (162279 baris): id bigint, waktu timestamp without time zone, pengguna character varying, aksi character varying, tabel character varying, ref_id bigint, keterangan text
+- **lokasi** (200 baris): id integer, kode character varying, nama character varying, gudang_id integer
+- **lokasi_rak** (400 baris): id integer, gudang_id integer, kode character varying, keterangan character varying
+- **mutasi_stok** (0 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2015** (0 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2016** (0 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2017** (0 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2018** (235925 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2019** (603955 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2020** (605913 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2021** (605350 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2022** (605478 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2023** (605491 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2024** (606758 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2025** (604089 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2026** (527908 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2027** (0 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2028** (0 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2029** (0 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_2030** (0 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_bak** (100000 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **mutasi_stok_lain** (0 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone
+- **notifikasi** (3000 baris): id integer, untuk character varying, pesan character varying, dibaca boolean, dibuat_pada timestamp without time zone, status character varying, penyebab_gagal text, jadwal_id integer
+- **parameter_sistem** (7 baris): kunci character varying, nilai character varying
+- **pegawai** (400 baris): id integer, nip character varying, nama character varying, departemen_id integer
+- **penerimaan** (2920 baris): id integer, no_dok character varying, vendor_id integer, gudang_id integer, tgl date, sts character, ket character varying
+- **penerimaan_detail** (229051 baris): id integer, penerimaan_id integer, kd_brg integer, jml numeric, jumlah numeric, harga numeric
+- **penerimaan_old** (5000 baris): id integer, no_dok character varying, vendor_id integer, gudang_id integer, tgl date, sts character, ket character varying
+- **pengeluaran** (720 baris): id integer, no_dok character varying, gudang_id integer, tgl date, peminta character varying, ket character varying
+- **pengeluaran_detail** (68817 baris): id integer, pengeluaran_id integer, kd_brg integer, jumlah numeric
+- **pengguna** (120 baris): id integer, username character varying, nama character varying, hash_sandi character varying, peran character varying, gudang_id integer, aktif boolean, login_terakhir timestamp without time zone, skema_hash character varying
+- **pengguna_old** (40 baris): id integer, username character varying, nama character varying, hash_sandi character varying, peran character varying, gudang_id integer, aktif boolean, login_terakhir timestamp without time zone
+- **penghapusan_aset** (3971 baris): id integer, id_aset integer, tgl date, alasan character varying, disetujui_oleh character varying
+- **periode_tutup_buku** (51 baris): periode date, gudang_id integer, ditutup_pada timestamp without time zone, ditutup_oleh character varying
+- **permintaan_barang** (2000 baris): id integer, no_dok character varying, departemen_id integer, tgl date, sts character
+- **permintaan_detail** (5002 baris): id integer, permintaan_id integer, barang_id integer, jumlah numeric
+- **peta_barang_kembar** (1740 baris): id_kembar integer, id_utama integer
+- **peta_satuan_t31** (19 baris): variasi character varying, kode character varying
+- **pg_stat_statements** (0 baris): userid oid, dbid oid, toplevel boolean, queryid bigint, query text, plans bigint, total_plan_time double precision, min_plan_time double precision, max_plan_time double precision, mean_plan_time double precision, stddev_plan_time double precision, calls bigint, total_exec_time double precision, min_exec_time double precision, max_exec_time double precision, mean_exec_time double precision, stddev_exec_time double precision, rows bigint, shared_blks_hit bigint, shared_blks_read bigint, shared_blks_dirtied bigint, shared_blks_written bigint, local_blks_hit bigint, local_blks_read bigint, local_blks_dirtied bigint, local_blks_written bigint, temp_blks_read bigint, temp_blks_written bigint, blk_read_time double precision, blk_write_time double precision, temp_blk_read_time double precision, temp_blk_write_time double precision, wal_records bigint, wal_fpi bigint, wal_bytes numeric, jit_functions bigint, jit_generation_time double precision, jit_inlining_count bigint, jit_inlining_time double precision, jit_optimization_count bigint, jit_optimization_time double precision, jit_emission_count bigint, jit_emission_time double precision
+- **pg_stat_statements_info** (0 baris): dealloc bigint, stats_reset timestamp with time zone
+- **po_detail** (9181 baris): id integer, po_id integer, kd_brg integer, jumlah numeric, harga numeric
+- **purchase_order** (3000 baris): id integer, no_po character varying, id_vendor integer, tgl date, sts character, total numeric
+- **rekap_bulanan** (1107434 baris): periode date, gudang_id integer, barang_id integer, qty numeric, nilai numeric, dibuat_pada timestamp without time zone
+- **rekap_opname** (32 baris): periode date, gudang_id integer, total_selisih numeric
+- **rencana_perawatan** (60 baris): id integer, id_kat integer, jenis character varying, interval_hari integer
+- **retur_detail** (24487 baris): id integer, retur_id integer, kd_brg integer, jumlah numeric
+- **retur_vendor** (24487 baris): id integer, no_dok character varying, vendor_id integer, gudang_id integer, tgl date, alasan character varying
+- **saldo_stok** (160000 baris): barang_id integer, gudang_id integer, qty numeric, harga_rata numeric, diubah_pada timestamp without time zone, diubah_oleh character varying
+- **saldo_stok_audit** (0 baris): id bigint, barang_id integer, gudang_id integer, qty_lama numeric, qty_baru numeric, harga_lama numeric, harga_baru numeric, pengguna text, waktu timestamp with time zone
+- **saldo_stok_bak** (43478 baris): barang_id integer, gudang_id integer, qty numeric, harga_rata numeric, diubah_pada timestamp without time zone, diubah_oleh character varying
+- **satuan** (6 baris): kode character varying, nama character varying, isi_per_satuan numeric
+- **stok_opname** (12000 baris): id integer, barang_id integer, gudang_id integer, periode date, qty_sistem numeric, qty_fisik numeric, selisih numeric, petugas character varying
+- **teknisi** (60 baris): id integer, nama character varying, keahlian character varying, tarif_jam numeric, aktif boolean
+- **tgl_perawatan_gagal_t12** (20 baris): id integer, tgl_perawatan character varying
+- **tmp_import_barang** (300 baris): baris integer, kode character varying, nama character varying, satuan character varying, status_import character varying
+- **transfer_detail** (60000 baris): id integer, transfer_id integer, barang_id integer, jumlah numeric
+- **transfer_gudang** (60000 baris): id integer, no_dok character varying, dari_gudang integer, ke_gudang integer, tgl_kirim date, tgl_terima date, sts character
+- **v_aset_lengkap** (0 baris): id integer, kd_ast character varying, nama character varying, kategori character varying, lokasi character varying, vendor character varying, status character varying, kd_kond character, nilai_beli numeric, tgl_beli_txt character varying
+- **v_aset_per_lokasi** (0 baris): lokasi_id integer, nama character varying, jumlah_aset bigint, rusak bigint
+- **v_banding_harga** (0 baris): barang_id integer, nama character varying, harga_sekarang numeric, harga_lama numeric
+- **v_barang_aktif** (0 baris): id integer, kd_brg character varying, nama character varying, satuan character varying, id_kat integer
+- **v_barang_aktif2** (0 baris): id integer, kd_brg character varying, nama character varying, satuan character varying, id_kat integer, stok_total numeric
+- **v_barang_gabungan** (0 baris): id integer, kd_brg character varying, nama character varying, satuan character varying, sumber text
+- **v_biaya_wo_bulanan** (0 baris): bulan date, jumlah_wo bigint, biaya_sukucadang numeric
+- **v_dashboard** (0 baris): mutasi_bulan_ini bigint, keluar_bulan_ini numeric, nilai_persediaan numeric, wo_terbuka bigint, barang_di_bawah_minimum bigint, aset_bermasalah bigint, diperbarui_pada timestamp without time zone
+- **v_jadwal_bulan_ini** (0 baris): id integer, id_aset integer, periode date, tgl_jadwal date, jenis character varying, dibuat_pada timestamp without time zone, nama_aset character varying
+- **v_kalibrasi_jatuh_tempo** (0 baris): id_aset integer, nama character varying, berlaku_sampai date
+- **v_laporan_nilai_persediaan** (0 baris): barang_id integer, kd_brg character varying, nama character varying, qty numeric, harga_rata numeric, nilai numeric
+- **v_laporan_stok** (0 baris): barang_id integer, kd_brg character varying, nama character varying, satuan character varying, kategori character varying, jumlah_gudang bigint, qty numeric, qty_pcs numeric, nilai numeric, mutasi_terakhir timestamp without time zone
+- **v_mutasi_bulan_ini** (0 baris): id bigint, barang_id integer, gudang_id integer, tgl timestamp without time zone, jenis character varying, jumlah numeric, harga numeric, ref_tipe character varying, ref_id bigint, ket character varying, dibuat_oleh character varying, dibuat_pada timestamp without time zone, nama_barang character varying
+- **v_mutasi_harian** (0 baris): tanggal date, gudang_id integer, jenis character varying, transaksi bigint, jumlah numeric
+- **v_penerimaan** (0 baris): penerimaan_id integer, no_dok character varying, tgl date, gudang_id integer, vendor character varying, barang_id integer, barang character varying, jumlah numeric, harga numeric, nilai numeric
+- **v_pengguna_aktif** (0 baris): id integer, username character varying, nama character varying, peran character varying, gudang_id integer, login_terakhir timestamp without time zone
+- **v_po_outstanding** (0 baris): id integer, no_po character varying, vendor character varying, tgl date, total numeric
+- **v_rekap_wo** (0 baris): wo_id integer, no_wo character varying, aset_id integer, status character varying, tgl date, biaya_sukucadang numeric, biaya_jasa numeric, total_biaya numeric
+- **v_retur_per_vendor** (0 baris): vendor_id integer, nama character varying, jumlah_retur bigint, jumlah_barang numeric
+- **v_saldo_barang** (0 baris): barang_id integer, kd_brg character varying, nama character varying, satuan character varying, saldo numeric, stok_min numeric, status_stok text
+- **v_stok_minimum** (0 baris): id integer, kd_brg character varying, nama character varying, stok_min numeric, stok_total numeric
+- **v_transfer_dalam_perjalanan** (0 baris): id integer, no_dok character varying, dari_gudang integer, ke_gudang integer, tgl_kirim date, barang_id integer, jumlah numeric
+- **v_vendor_aktif** (0 baris): id integer, kd_vdr character varying, nama character varying, kota character varying, telp character varying
+- **v_wo_per_teknisi** (0 baris): teknisi_id integer, nama character varying, jumlah_wo bigint, total_jam numeric
+- **v_wo_terbuka** (0 baris): id integer, no_wo character varying, aset_id integer, lokasi_id integer, jenis_wo character varying, status character varying, prioritas smallint, status_aset character varying, tgl_rencana date, tgl_perawatan character varying, teknisi_id integer, biaya_estimasi numeric, keterangan character varying, dibuat_pada timestamp without time zone, ditutup_pada timestamp without time zone, diubah_pada timestamp without time zone, nama_aset character varying
+- **v_wo_terlambat** (0 baris): id integer, no_wo character varying, aset_id integer, status character varying, tgl_rencana date, hari_terlambat integer
+- **vendor** (1540 baris): id integer, kd_vdr character varying, nama character varying, kota character varying, alamat text, telp character varying, sts character, fld1 character varying
+- **vendor_kontak** (2000 baris): id integer, id_vendor integer, nama character varying, telp character varying, email character varying
+- **vendor_old** (900 baris): id integer, kd_vdr character varying, nama character varying, kota character varying, alamat text, telp character varying, sts character, fld1 character varying
+- **wo_checklist** (30012 baris): id integer, wo_id integer, item_id integer, hasil character varying, catatan character varying
+- **wo_jam_kerja** (576997 baris): id integer, wo_id integer, teknisi_id integer, tgl date, jam numeric, tarif numeric, biaya numeric
+- **wo_sukucadang** (347172 baris): id integer, wo_id integer, kd_brg integer, gudang_id integer, jumlah numeric, harga numeric, biaya numeric, dicatat_pada timestamp without time zone
+- **work_order** (297060 baris): id integer, no_wo character varying, aset_id integer, lokasi_id integer, jenis_wo character varying, status character varying, prioritas smallint, status_aset character varying, tgl_rencana date, tgl_perawatan character varying, teknisi_id integer, biaya_estimasi numeric, keterangan character varying, dibuat_pada timestamp without time zone, ditutup_pada timestamp without time zone, diubah_pada timestamp without time zone, tgl_perawatan_tgl date
+- **work_order_old** (20000 baris): id integer, no_wo character varying, aset_id integer, lokasi_id integer, jenis_wo character varying, status character varying, prioritas smallint, status_aset character varying, tgl_rencana date, tgl_perawatan character varying, teknisi_id integer, biaya_estimasi numeric, keterangan character varying, dibuat_pada timestamp without time zone, ditutup_pada timestamp without time zone, diubah_pada timestamp without time zone
+- **work_order_yatim_arsip** (3060 baris): id integer, no_wo character varying, aset_id integer, lokasi_id integer, jenis_wo character varying, status character varying, prioritas smallint, status_aset character varying, tgl_rencana date, tgl_perawatan character varying, teknisi_id integer, biaya_estimasi numeric, keterangan character varying, dibuat_pada timestamp without time zone, ditutup_pada timestamp without time zone, diubah_pada timestamp without time zone
+
+## 2. Relasi Foreign Key (3 relasi)
+
+- `barang.satuan` -> `satuan.kode`
+- `peta_satuan_t31.kode` -> `satuan.kode`
+- `work_order.aset_id` -> `aset.id`
