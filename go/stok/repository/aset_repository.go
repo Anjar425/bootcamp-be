@@ -15,25 +15,25 @@ func NewAsetRepository(db *sql.DB) *AsetRepository {
 	return &AsetRepository{DB: db}
 }
 
+const QueryDaftarAset = `
+	SELECT a.id, a.kd_ast, a.nama, k.nama, l.nama, a.status, wo.no_wo
+	FROM aset a
+	LEFT JOIN kategori_aset k ON k.id = a.id_kat
+	LEFT JOIN lokasi l ON l.id = a.lokasi_id
+	LEFT JOIN LATERAL (
+		SELECT wo.no_wo
+		FROM work_order wo
+		WHERE wo.aset_id = a.id
+		ORDER BY wo.id DESC
+		LIMIT 1
+	) wo ON TRUE
+	WHERE a.status <> 'DIHAPUSKAN'
+	ORDER BY a.id
+	LIMIT $1
+`
+
 func (r *AsetRepository) DaftarAset(ctx context.Context, limit int) ([]model.AsetRow, error) {
-	rows, err := r.DB.QueryContext(ctx, `
-		SELECT a.id, a.kd_ast, a.nama, k.nama, l.nama, a.status, wo.no_wo
-		FROM aset a
-		LEFT JOIN kategori_aset k
-			ON k.id = a.id_kat
-		LEFT JOIN lokasi l
-			ON l.id = a.lokasi_id
-		LEFT JOIN LATERAL (
-			SELECT wo.no_wo
-			FROM work_order wo
-			WHERE wo.aset_id = a.id
-			ORDER BY wo.id DESC
-			LIMIT 1
-		) wo ON TRUE
-		WHERE status <> 'DIHAPUSKAN'
-		ORDER BY id
-		LIMIT $1
-	`, limit)
+	rows, err := r.DB.QueryContext(ctx, QueryDaftarAset, limit)
 	if err != nil {
 		return nil, err
 	}
