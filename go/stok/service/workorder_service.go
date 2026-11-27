@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"go-stok/model"
 	"go-stok/repository"
 	"math"
@@ -14,6 +15,17 @@ type WorkOrderService struct {
 
 func NewWorkOrderService(repo *repository.WorkOrderRepository) *WorkOrderService {
 	return &WorkOrderService{repo: repo}
+}
+
+func calculateTotalBiaya(biaya sql.NullString) (float64, error) {
+	if !biaya.Valid {
+		return 0, nil
+	}
+	v, err := strconv.ParseFloat(biaya.String, 64)
+	if err != nil {
+		return 0, err
+	}
+	return math.Round(v/1000) * 1000, nil
 }
 
 func (s *WorkOrderService) GetWorkOrderByIdServices(ctx context.Context, id *int) (*model.WorkOrderResp, error) {
@@ -35,16 +47,10 @@ func (s *WorkOrderService) GetWorkOrderByIdServices(ctx context.Context, id *int
 		biayaEstimasi = &hasil.BiayaEstimasi.String
 	}
 
-	woTotalBiaya := 0.0
-	if hasil.BiayaEstimasi.Valid {
-		biaya, err := strconv.ParseFloat(hasil.BiayaEstimasi.String, 64)
-		if err != nil {
-			return nil, err
-		}
-
-		woTotalBiaya = biaya
+	woTotalBiaya, err := calculateTotalBiaya(hasil.BiayaEstimasi)
+	if err != nil {
+		return nil, err
 	}
-	woTotalBiaya = math.Round(woTotalBiaya/1000) * 1000
 
 	response := model.WorkOrderResp{
 		ID:              hasil.ID,
@@ -92,7 +98,7 @@ func (s *WorkOrderService) UpdateWorkOrderByIdServices(ctx context.Context, id *
 	if req.TeknisiID != nil {
 		newTech = req.TeknisiID
 	}
-	
+
 	req.Status = statusAfterUpdate(old.Status, newStatus, old.TglRencana, newDate, old.TeknisiID, newTech)
 
 	success, err := s.repo.PutWorkOrderById(
