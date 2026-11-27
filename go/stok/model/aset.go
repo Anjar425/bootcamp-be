@@ -3,12 +3,13 @@ package model
 import "database/sql"
 
 type AsetRow struct {
-	ID       int
-	KdAst    string
-	Nama     string
-	IDKat    sql.NullInt64
-	LokasiID sql.NullInt64
-	Status   string
+	ID         int
+	KdAst      string
+	Nama       string
+	Status     string
+	Kategori   sql.NullString
+	Lokasi     sql.NullString
+	WOTerakhir sql.NullString
 }
 
 type AsetResp struct {
