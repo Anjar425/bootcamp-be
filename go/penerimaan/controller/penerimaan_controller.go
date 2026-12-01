@@ -59,7 +59,7 @@ func (c *PenerimaanController) SimpanPenerimaan(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	resp, err := c.svc.Simpan(req)
+	resp, err := c.svc.Simpan(r.Context(), req)
 	if err != nil {
 		status, pesan := http.StatusInternalServerError, "Terjadi kesalahan server"
 

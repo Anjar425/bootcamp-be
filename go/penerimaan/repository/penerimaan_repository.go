@@ -44,10 +44,15 @@ func (r *PenerimaanRepository) Daftar(ctx context.Context, limit int) ([]model.P
 	return hasil, rows.Err()
 }
 
-func (r *PenerimaanRepository) CheckKodeBarang(ids []int) (map[int]bool, error) {
+func (r *PenerimaanRepository) CheckKodeBarang(ctx context.Context, ids []int) (map[int]bool, error) {
 	ada := make(map[int]bool)
 
-	rows, err := r.DB.Query(`SELECT id FROM barang WHERE id = ANY($1)`, pq.Array(ids))
+	rows, err := r.DB.QueryContext(ctx, `
+		SELECT id 
+		FROM barang 
+		WHERE id = ANY($1)
+	`, pq.Array(ids))
+
 	if err != nil {
 		return nil, err
 	}
@@ -64,14 +69,14 @@ func (r *PenerimaanRepository) CheckKodeBarang(ids []int) (map[int]bool, error) 
 	return ada, rows.Err()
 }
 
-func (r *PenerimaanRepository) CheckVendor(vendorId int) (bool, error) {
+func (r *PenerimaanRepository) CheckVendor(ctx context.Context, vendorId int) (bool, error) {
 	query := `SELECT EXISTS (
         SELECT 1 FROM vendor WHERE id = $1
     )`
 
 	var exists bool
 
-	err := r.DB.QueryRow(query, vendorId).Scan(&exists)
+	err := r.DB.QueryRowContext(ctx, query, vendorId).Scan(&exists)
 	if err != nil {
 		return false, err
 	}
@@ -79,14 +84,14 @@ func (r *PenerimaanRepository) CheckVendor(vendorId int) (bool, error) {
 	return exists, nil
 }
 
-func (r *PenerimaanRepository) CheckGudang(gudangId int) (bool, error) {
+func (r *PenerimaanRepository) CheckGudang(ctx context.Context, gudangId int) (bool, error) {
 	query := `SELECT EXISTS (
         SELECT 1 FROM gudang WHERE id = $1
     )`
 
 	var exists bool
 
-	err := r.DB.QueryRow(query, gudangId).Scan(&exists)
+	err := r.DB.QueryRowContext(ctx, query, gudangId).Scan(&exists)
 	if err != nil {
 		return false, err
 	}
@@ -94,15 +99,15 @@ func (r *PenerimaanRepository) CheckGudang(gudangId int) (bool, error) {
 	return exists, nil
 }
 
-func (r *PenerimaanRepository) InsertPenerimaan(req model.PenerimaanRequest, tgl time.Time, ids []int) (int, string, error) {
-	tx, err := r.DB.Begin()
+func (r *PenerimaanRepository) InsertPenerimaan(ctx context.Context, req model.PenerimaanRequest, tgl time.Time, ids []int) (int, string, error) {
+	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, "", err
 	}
 	defer tx.Rollback()
 
 	var id int
-	if err := tx.QueryRow(`SELECT nextval('penerimaan_id_seq')`).Scan(&id); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT nextval('penerimaan_id_seq')`).Scan(&id); err != nil {
 		return 0, "", err
 	}
 
@@ -111,7 +116,7 @@ func (r *PenerimaanRepository) InsertPenerimaan(req model.PenerimaanRequest, tgl
 		noDok = fmt.Sprintf("PNR/%s/%06d", time.Now().Format("0601"), id)
 	}
 
-	if err := r.InsertHeader(tx, id, noDok, *req.VendorID, *req.GudangID, tgl, req.Ket); err != nil {
+	if err := r.InsertHeader(ctx, tx, id, noDok, *req.VendorID, *req.GudangID, tgl, req.Ket); err != nil {
 		return 0, "", err
 	}
 
@@ -124,7 +129,7 @@ func (r *PenerimaanRepository) InsertPenerimaan(req model.PenerimaanRequest, tgl
 			harga = *it.Harga
 		}
 
-		if err := r.InsertDetail(tx, id, ids[i], jumlah, harga); err != nil {
+		if err := r.InsertDetail(ctx, tx, id, ids[i], jumlah, harga); err != nil {
 			return 0, "", err
 		}
 	}
@@ -135,21 +140,26 @@ func (r *PenerimaanRepository) InsertPenerimaan(req model.PenerimaanRequest, tgl
 	return id, noDok, nil
 }
 
-func (r *PenerimaanRepository) InsertHeader(tx *sql.Tx, id int, noDok string, vendorID, gudangID int, tgl time.Time, ket *string) error {
-	_, err := tx.Exec(
-		`INSERT INTO penerimaan (id, no_dok, vendor_id, gudang_id, tgl, sts, ket) VALUES ($1, $2, $3, $4, $5, 'S', $6)`,
+func (r *PenerimaanRepository) InsertHeader(ctx context.Context, tx *sql.Tx, id int, noDok string, vendorID, gudangID int, tgl time.Time, ket *string) error {
+	query := `
+		INSERT INTO penerimaan 
+			(id, no_dok, vendor_id, gudang_id, tgl, sts, ket) 
+		VALUES ($1, $2, $3, $4, $5, 'S', $6)
+	`
+
+	_, err := tx.ExecContext(ctx, query,
 		id, noDok, vendorID, gudangID, tgl, ket,
 	)
 	return err
 }
 
-func (r *PenerimaanRepository) InsertDetail(tx *sql.Tx, penerimaanID, barangID int, jumlah, harga float64) error {
+func (r *PenerimaanRepository) InsertDetail(ctx context.Context, tx *sql.Tx, penerimaanID, barangID int, jumlah, harga float64) error {
 	query := `
         INSERT INTO penerimaan_detail
             (penerimaan_id, kd_brg, jumlah, harga)
         VALUES ($1, $2, $3, $4)
     `
 
-	_, err := tx.Exec(query, penerimaanID, barangID, jumlah, harga)
+	_, err := tx.ExecContext(ctx, query, penerimaanID, barangID, jumlah, harga)
 	return err
 }

@@ -53,11 +53,11 @@ func (s *PenerimaanService) Daftar(ctx context.Context, limit int) ([]model.Pene
 	return penerimaanMapping(rows), nil
 }
 
-func (s *PenerimaanService) Simpan(req model.PenerimaanRequest) (model.PenerimaanCreateResponse, error) {
-	if err := s.ValidateVendor(req.VendorID); err != nil {
+func (s *PenerimaanService) Simpan(ctx context.Context, req model.PenerimaanRequest) (model.PenerimaanCreateResponse, error) {
+	if err := s.ValidateVendor(ctx, req.VendorID); err != nil {
 		return model.PenerimaanCreateResponse{}, err
 	}
-	if err := s.ValidateGudang(req.GudangID); err != nil {
+	if err := s.ValidateGudang(ctx, req.GudangID); err != nil {
 		return model.PenerimaanCreateResponse{}, err
 	}
 	tgl, err := ParseTanggal(&req.Tgl)
@@ -70,12 +70,12 @@ func (s *PenerimaanService) Simpan(req model.PenerimaanRequest) (model.Penerimaa
 	if err := s.ValidateItems(req.Items); err != nil {
 		return model.PenerimaanCreateResponse{}, err
 	}
-	ids, err := s.petaBarang(req.Items)
+	ids, err := s.petaBarang(ctx, req.Items)
 	if err != nil {
 		return model.PenerimaanCreateResponse{}, err
 	}
 
-	id, noDok, err := s.penerimaanRepo.InsertPenerimaan(req, tgl, ids)
+	id, noDok, err := s.penerimaanRepo.InsertPenerimaan(ctx, req, tgl, ids)
 	if err != nil {
 		return model.PenerimaanCreateResponse{}, err
 	}
@@ -121,12 +121,12 @@ func penerimaanMapping(rows []model.PenerimaanRow) []model.PenerimaanResponse {
 }
 
 // Validator
-func (s *PenerimaanService) ValidateVendor(vendorId *int) error {
+func (s *PenerimaanService) ValidateVendor(ctx context.Context, vendorId *int) error {
 	if vendorId == nil {
 		return ErrValidasi{Pesan: "Vendor wajib dipilih."}
 	}
 
-	exists, err := s.penerimaanRepo.CheckVendor(*vendorId)
+	exists, err := s.penerimaanRepo.CheckVendor(ctx, *vendorId)
 	if exists == false || err != nil {
 		return ErrValidasi{Pesan: "Vendor tidak dikenal."}
 	}
@@ -134,12 +134,12 @@ func (s *PenerimaanService) ValidateVendor(vendorId *int) error {
 	return nil
 }
 
-func (s *PenerimaanService) ValidateGudang(gudangId *int) error {
+func (s *PenerimaanService) ValidateGudang(ctx context.Context, gudangId *int) error {
 	if gudangId == nil {
 		return ErrValidasi{Pesan: "Gudang wajib dipilih."}
 	}
 
-	exists, err := s.penerimaanRepo.CheckGudang(*gudangId)
+	exists, err := s.penerimaanRepo.CheckGudang(ctx, *gudangId)
 	if exists == false || err != nil {
 		return ErrValidasi{Pesan: "Gudang tidak dikenal."}
 	}
@@ -215,7 +215,7 @@ func ParseTanggal(tgl *string) (time.Time, error) {
 	return time.Time{}, ErrValidasi{Pesan: "Tanggal harus berformat tahun-bulan-hari."}
 }
 
-func (s *PenerimaanService) petaBarang(items []model.ItemPermintaan) ([]int, error) {
+func (s *PenerimaanService) petaBarang(ctx context.Context, items []model.ItemPermintaan) ([]int, error) {
 	ids := make([]int, 0, len(items))
 
 	for i, it := range items {
@@ -246,7 +246,7 @@ func (s *PenerimaanService) petaBarang(items []model.ItemPermintaan) ([]int, err
 		ids = append(ids, id)
 	}
 
-	ada, err := s.penerimaanRepo.CheckKodeBarang(ids)
+	ada, err := s.penerimaanRepo.CheckKodeBarang(ctx, ids)
 	if err != nil {
 		return nil, err
 	}

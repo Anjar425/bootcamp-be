@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 )
@@ -13,11 +14,14 @@ func NewSaldoRepository(db *sql.DB) *SaldoRepository {
 	return &SaldoRepository{DB: db}
 }
 
-func (r *SaldoRepository) TambahSaldo(tx *sql.Tx, barangID, gudangID int, tambahan float64) error {
-	res, err := tx.Exec(
-		`UPDATE saldo_stok
-		 SET qty = COALESCE(qty, 0) + $1, diubah_pada = now(), diubah_oleh = 'go-penerimaan'
-		 WHERE barang_id = $2 AND gudang_id = $3`,
+func (r *SaldoRepository) TambahSaldo(ctx context.Context, tx *sql.Tx, barangID, gudangID int, tambahan float64) error {
+	query := `
+		UPDATE saldo_stok
+			SET qty = COALESCE(qty, 0) + $1, diubah_pada = now(), diubah_oleh = 'go-penerimaan'
+		WHERE barang_id = $2 AND gudang_id = $3
+	`
+
+	res, err := tx.ExecContext(ctx, query,
 		tambahan, barangID, gudangID,
 	)
 	if err != nil {
@@ -32,9 +36,12 @@ func (r *SaldoRepository) TambahSaldo(tx *sql.Tx, barangID, gudangID int, tambah
 		return nil
 	}
 
-	_, err = tx.Exec(
-		`INSERT INTO saldo_stok (barang_id, gudang_id, qty, diubah_pada, diubah_oleh) VALUES ($1, $2, $3, now(), 'go-penerimaan')`,
-		barangID, gudangID, tambahan,
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO saldo_stok 
+			(barang_id, gudang_id, qty, diubah_pada, diubah_oleh) 
+		VALUES ($1, $2, $3, now(), 'go-penerimaan')
+	`, barangID, gudangID, tambahan,
 	)
+
 	return err
 }
