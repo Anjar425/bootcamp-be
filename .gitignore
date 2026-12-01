@@ -1,0 +1,7 @@
+.env
+
+# Temporary files
+tmp/
+*.tmp
+
+*.dump
