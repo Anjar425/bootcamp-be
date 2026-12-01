@@ -1,9 +1,26 @@
 package service
 
 import (
+	"context"
 	"database/sql"
+	"encoding/json"
+	"go-stok/model"
+	"go-stok/repository"
+	"strings"
 	"testing"
 )
+
+type fakeAsetRepo struct {
+	rows      []model.AsetRow
+	dipanggil int
+}
+
+func (f *fakeAsetRepo) DaftarAset(ctx context.Context, limit int) ([]model.AsetRow, error) {
+	f.dipanggil++
+	return f.rows, nil
+}
+
+func ns(s string) sql.NullString { return sql.NullString{String: s, Valid: true} }
 
 func strPtr(s string) *string { return &s }
 func intPtr(i int) *int       { return &i }
@@ -92,14 +109,110 @@ func TestKasus2(t *testing.T) {
 // Uji pemetaan data dan relasi aset, termasuk relasi yang kosong/nullable agar
 // menghasilkan JSON yang identik dengan Laravel.
 func TestKasus3(t *testing.T) {
-	t.Skip("belum diisi")
+	cases := []struct {
+		nama string
+		rows []model.AsetRow
+		want string
+	}{
+		{
+			nama: "semua relasi terisi",
+			rows: []model.AsetRow{{ID: 1, KdAst: "AST-001", Nama: "Genset", Status: "AKTIF",
+				Kategori: ns("Mesin"), Lokasi: ns("Gudang A"), WOTerakhir: ns("WO/2026/0001")}},
+			want: `[{"id":1,"kd_ast":"AST-001","nama":"Genset","status":"AKTIF","kategori":"Mesin","lokasi":"Gudang A","wo_terakhir":"WO/2026/0001"}]`,
+		},
+		{
+			nama: "semua relasi kosong menjadi null, bukan string kosong",
+			rows: []model.AsetRow{{ID: 2, KdAst: "AST-002", Nama: "Pompa", Status: "RUSAK"}},
+			want: `[{"id":2,"kd_ast":"AST-002","nama":"Pompa","status":"RUSAK","kategori":null,"lokasi":null,"wo_terakhir":null}]`,
+		},
+		{
+			nama: "hanya work order kosong",
+			rows: []model.AsetRow{{ID: 3, KdAst: "AST-003", Nama: "Forklift", Status: "AKTIF",
+				Kategori: ns("Kendaraan"), Lokasi: ns("Gudang B")}},
+			want: `[{"id":3,"kd_ast":"AST-003","nama":"Forklift","status":"AKTIF","kategori":"Kendaraan","lokasi":"Gudang B","wo_terakhir":null}]`,
+		},
+		{
+			nama: "nilai antar baris tidak saling menimpa",
+			rows: []model.AsetRow{
+				{ID: 4, KdAst: "A4", Nama: "X", Status: "AKTIF", Kategori: ns("K1"), Lokasi: ns("L1"), WOTerakhir: ns("W1")},
+				{ID: 5, KdAst: "A5", Nama: "Y", Status: "AKTIF", Kategori: ns("K2"), Lokasi: ns("L2"), WOTerakhir: ns("W2")},
+			},
+			want: `[{"id":4,"kd_ast":"A4","nama":"X","status":"AKTIF","kategori":"K1","lokasi":"L1","wo_terakhir":"W1"},` +
+				`{"id":5,"kd_ast":"A5","nama":"Y","status":"AKTIF","kategori":"K2","lokasi":"L2","wo_terakhir":"W2"}]`,
+		},
+		{
+			nama: "tanpa data menjadi array kosong, bukan null",
+			rows: nil,
+			want: `[]`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.nama, func(t *testing.T) {
+			raw, err := json.Marshal(asetMapping(tc.rows))
+			if err != nil {
+				t.Fatalf("json.Marshal gagal: %v", err)
+			}
+			if string(raw) != tc.want {
+				t.Fatalf("\nJSON  %s\ningin %s", raw, tc.want)
+			}
+		})
+	}
 }
 
 // T06 (Hari 2 — Daftar Aset tanpa N+1):
 // Uji filter status (aset berstatus DIHAPUSKAN tidak ikut tampil) dan pastikan
 // query yang dipakai tidak memicu N+1.
 func TestKasus4(t *testing.T) {
-	t.Skip("belum diisi")
+	t.Run("jumlah query konstan berapa pun jumlah baris", func(t *testing.T) {
+		for _, n := range []int{0, 1, 50, 500} {
+			repo := &fakeAsetRepo{rows: make([]model.AsetRow, n)}
+			svc := &AsetService{repo: repo}
+
+			hasil, queryCount, err := svc.DaftarAset(context.Background(), n)
+			if err != nil {
+				t.Fatalf("n=%d: err = %v", n, err)
+			}
+			if len(hasil) != n {
+				t.Errorf("n=%d: jumlah hasil = %d", n, len(hasil))
+			}
+			if repo.dipanggil != 1 {
+				t.Errorf("n=%d: repo dipanggil %d kali, ingin 1", n, repo.dipanggil)
+			}
+			if queryCount != 1 || queryCount > 5 {
+				t.Errorf("n=%d: X-Query-Count = %d, ingin 1 (maks 5)", n, queryCount)
+			}
+		}
+	})
+
+	q := strings.ToUpper(strings.Join(strings.Fields(repository.QueryDaftarAset), " "))
+
+	t.Run("DIHAPUSKAN disaring di SQL sebelum LIMIT", func(t *testing.T) {
+		filter := strings.Index(q, "STATUS <> 'DIHAPUSKAN'")
+		if filter < 0 {
+			filter = strings.Index(q, "STATUS != 'DIHAPUSKAN'")
+		}
+		if filter < 0 {
+			t.Fatalf("query tidak menyaring DIHAPUSKAN:\n%s", q)
+		}
+		if limit := strings.LastIndex(q, "LIMIT $1"); limit < filter {
+			t.Errorf("filter DIHAPUSKAN harus sebelum LIMIT agar jumlah baris sama dengan Laravel")
+		}
+	})
+
+	t.Run("relasi diambil dengan JOIN dalam satu query", func(t *testing.T) {
+		for _, bagian := range []string{"LEFT JOIN KATEGORI_ASET", "LEFT JOIN LOKASI", "LEFT JOIN LATERAL"} {
+			if !strings.Contains(q, bagian) {
+				t.Errorf("query tidak memuat %q", bagian)
+			}
+		}
+	})
+
+	t.Run("urutan sama dengan Laravel (orderBy id)", func(t *testing.T) {
+		if !strings.Contains(q, "ORDER BY A.ID") {
+			t.Errorf("query tidak diurutkan berdasarkan a.id")
+		}
+	})
 }
 
 // T19 (Hari 5 — Insiden Upstream Lambat / Circuit Breaker):
