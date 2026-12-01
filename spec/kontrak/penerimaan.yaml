@@ -1,0 +1,213 @@
+openapi: 3.0.3
+info:
+  title: Kontrak API Penerimaan (perilaku Laravel)
+  version: 1.0.0
+  description: >
+    Mendokumentasikan perilaku endpoint penerimaan Laravel apa adanya.
+    Angka uang ditulis sebagai string dengan 2 desimal, dan tanggal pada
+    response berformat d/m/Y.
+
+servers:
+  - url: http://localhost:8000
+
+paths:
+  /api/penerimaan:
+    get:
+      summary: Daftar dokumen penerimaan
+      operationId: daftarPenerimaan
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: >
+            Jumlah baris. Default 50. Nilai di atas 200 dipotong menjadi 200
+            (min(limit, 200)). Nilai non-angka di-cast ke integer (menjadi 0).
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Daftar penerimaan
+          headers:
+            X-Backend:
+              $ref: '#/components/headers/X-Backend'
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PenerimaanItem'
+
+    post:
+      summary: Simpan dokumen penerimaan baru
+      operationId: simpanPenerimaan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PenerimaanCreateRequest'
+      responses:
+        '201':
+          description: Penerimaan tersimpan
+          headers:
+            X-Backend:
+              $ref: '#/components/headers/X-Backend'
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PenerimaanCreated'
+        '422':
+          description: Item kosong atau tidak dikirim
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: Item penerimaan wajib diisi
+
+components:
+  headers:
+    X-Backend:
+      description: Penanda backend yang melayani request
+      schema:
+        type: string
+        enum: [laravel]
+    X-Request-ID:
+      description: Diambil dari header request X-Request-ID, atau UUID baru bila tidak dikirim
+      schema:
+        type: string
+
+  schemas:
+    TanggalDMY:
+      type: string
+      pattern: '^\d{2}/\d{2}/\d{4}$'
+      example: 15/01/2024
+
+    Uang:
+      type: string
+      description: Angka desimal sebagai string, selalu 2 desimal, tanpa pemisah ribuan
+      pattern: '^-?\d+\.\d{2}$'
+      example: '150000.00'
+
+    PenerimaanItem:
+      type: object
+      additionalProperties: false
+      required: [id, no_dok, vendor_id, gudang_id, tgl, sts, ket, total]
+      properties:
+        id:
+          type: integer
+        no_dok:
+          type: string
+          nullable: true
+        vendor_id:
+          type: integer
+          description: Di-cast (int); NULL di DB menjadi 0
+        gudang_id:
+          type: integer
+          description: Di-cast (int); NULL di DB menjadi 0
+        tgl:
+          allOf:
+            - $ref: '#/components/schemas/TanggalDMY'
+          nullable: true
+        sts:
+          type: string
+          description: Sudah di-trim; NULL di DB menjadi string kosong
+        ket:
+          type: string
+          nullable: true
+        total:
+          $ref: '#/components/schemas/Uang'
+
+    PenerimaanDetailInput:
+      type: object
+      required: [kd_brg]
+      properties:
+        kd_brg:
+          description: Di-cast (int)
+          oneOf:
+            - type: integer
+            - type: string
+        jumlah:
+          description: Default '0' bila tidak dikirim
+          oneOf:
+            - type: number
+            - type: string
+        harga:
+          description: Default '0' bila tidak dikirim
+          oneOf:
+            - type: number
+            - type: string
+
+    PenerimaanCreateRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/PenerimaanDetailInput'
+        tgl:
+          type: string
+          description: >
+            Default tanggal hari ini. Format Y-m-d; d/m/Y juga diterima karena
+            diubah oleh middleware NormalisasiTanggal.
+          example: '2024-01-15'
+        vendor_id:
+          description: Di-cast (int)
+          oneOf:
+            - type: integer
+            - type: string
+        gudang_id:
+          description: Di-cast (int)
+          oneOf:
+            - type: integer
+            - type: string
+        ket:
+          type: string
+          nullable: true
+        no_dok:
+          type: string
+          description: Default PNR/{yymm}/{id 6 digit}
+          example: PNR/2611/000123
+
+    PenerimaanCreated:
+      type: object
+      additionalProperties: false
+      required: [id, no_dok, vendor_id, gudang_id, tgl, sts, total, dibuat_pada]
+      properties:
+        id:
+          type: integer
+        no_dok:
+          type: string
+        vendor_id:
+          type: integer
+        gudang_id:
+          type: integer
+        tgl:
+          $ref: '#/components/schemas/TanggalDMY'
+        sts:
+          type: string
+          enum: [S]
+        total:
+          $ref: '#/components/schemas/Uang'
+        dibuat_pada:
+          type: string
+          format: date-time
+          example: '2026-11-27T10:00:00+07:00'
+
+    ErrorMessage:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message:
+          type: string
