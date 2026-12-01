@@ -7,7 +7,10 @@ logika_tersembunyi:
           /api/aset dan /aset. Data di database tidak berubah.
       bukti:
           berkas: laravel/app/Models/Aset.php:15-17
-          kode: "static::addGlobalScope('bukan_dihapuskan', fn ($b) => $b->where('status', '!=', 'DIHAPUSKAN'))"
+          kode: |
+              static::addGlobalScope('bukan_dihapuskan', function (Builder $builder) {
+                  $builder->where('status', '!=', 'DIHAPUSKAN');
+              });
           cek: >-
               SQL: SELECT id, status FROM aset ORDER BY id LIMIT 4 -> 1 DIHAPUSKAN, 2-4 AKTIF.
               GET /api/aset?limit=3 -> id 2, 3, 4 (id 1 hilang).
@@ -20,7 +23,14 @@ logika_tersembunyi:
           Kolom database tidak berubah.
       bukti:
           berkas: laravel/app/Models/WorkOrder.php:20-26
-          kode: "return round((float) ($this->attributes['biaya_estimasi'] ?? 0) / 1000) * 1000;"
+          kode: |
+              protected $appends = ['total_biaya'];
+
+              public function getTotalBiayaAttribute(): float
+              {
+                  $raw = (float) ($this->attributes['biaya_estimasi'] ?? 0);
+                  return round($raw / 1000) * 1000;
+              }
           cek: >-
               PUT /api/work-order/1 biaya_estimasi=1500 -> "biaya_estimasi":"1500.00",
               "total_biaya":2000. 2499 -> 2000. 2500 -> 3000.
@@ -34,7 +44,16 @@ logika_tersembunyi:
           dihitung "tidak berubah".
       bukti:
           berkas: laravel/app/Observers/WorkOrderObserver.php:9-17
-          kode: "if ($wo->isDirty(['tgl_rencana', 'teknisi_id']) && ! $wo->isDirty('status')) $wo->status = 'BARU';"
+          kode: |
+              public function saving(WorkOrder $wo): void
+              {
+                  if ($wo->getOriginal('status') === 'SELESAI') {
+                      return;
+                  }
+                  if ($wo->isDirty(['tgl_rencana', 'teknisi_id']) && ! $wo->isDirty('status')) {
+                      $wo->status = 'BARU';
+                  }
+              }
           cek: >-
               WO 124 (DIKERJAKAN): PUT teknisi_id=1 -> BARU; PUT status=DIKERJAKAN +
               teknisi_id=2 -> BARU; PUT status=DITUNDA + teknisi_id=3 -> DITUNDA;
@@ -48,7 +67,16 @@ logika_tersembunyi:
           ditolak. Format lain diteruskan apa adanya.
       bukti:
           berkas: laravel/app/Http/Middleware/NormalisasiTanggal.php:13-21
-          kode: "$request->merge([$field => DateTime::createFromFormat('d/m/Y', $val)->format('Y-m-d')]);"
+          kode: |
+              foreach (['tgl', 'tgl_rencana'] as $field) {
+                  $val = $request->input($field);
+                  if (is_string($val) && preg_match('/^\d{2}\/\d{2}\/\d{4}$/', $val)) {
+                      $dt = DateTime::createFromFormat('d/m/Y', $val);
+                      if ($dt !== false) {
+                          $request->merge([$field => $dt->format('Y-m-d')]);
+                      }
+                  }
+              }
           cek: >-
               PUT /api/work-order/1 tgl_rencana=05/01/2026 -> 2026-01-05;
               31/02/2026 -> 2026-03-03.
@@ -65,4 +93,3 @@ logika_tersembunyi:
           cek: >-
               GET /aset?limit=5 -> 6 <tr> (header + 5). GET /aset?limit[]=5 -> 101 <tr>
               (jatuh ke default 100).
-0)
