@@ -15,7 +15,7 @@ func NewNotifikasiController(svc *service.NotifikasiService) *NotifikasiControll
 }
 
 func (c *NotifikasiController) HandleProses(w http.ResponseWriter, r *http.Request) {
-	if err := c.svc.ProsesPeriode(); err != nil {
+	if err := c.svc.ProsesPeriode(r.Context()); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

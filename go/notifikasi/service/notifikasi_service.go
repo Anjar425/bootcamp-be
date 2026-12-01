@@ -2,34 +2,33 @@ package service
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
+	"sync"
 
 	"go-notifikasi/model"
 	"go-notifikasi/repository"
 )
 
+const maxWorker = 10
+
 type NotifikasiService struct {
 	repo *repository.NotifikasiRepository
+	mu   sync.Mutex
 }
 
 func NewNotifikasiService(repo *repository.NotifikasiRepository) *NotifikasiService {
 	return &NotifikasiService{repo: repo}
 }
 
-func (s *NotifikasiService) ProsesPeriode() error {
-	daftar, err := s.repo.DaftarMenunggu()
+func (s *NotifikasiService) ProsesPeriode(ctx context.Context) error {
+	daftar, err := s.repo.DaftarMenunggu(ctx)
 	if err != nil {
 		return err
 	}
-
-	for _, n := range daftar {
-		go func(item model.Notifikasi) {
-			_ = s.repo.TandaiTerkirim(item.ID)
-			_ = s.KirimEmail(item.Untuk, item.Pesan)
-		}(n)
-	}
+	go s.runWorker(daftar)
 	return nil
 }
 
@@ -54,4 +53,42 @@ func (s *NotifikasiService) KirimEmail(untuk string, pesan string) error {
 		}
 		return nil
 	}
+}
+
+func (s *NotifikasiService) runWorker(daftar []model.Notifikasi) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ctx := context.Background()
+	jobs := make(chan model.Notifikasi)
+	var wg sync.WaitGroup
+
+	for range maxWorker {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for item := range jobs {
+				diklaim, err := s.repo.UbahStatus(ctx, item.ID, "MENUNGGU", "DIPROSES")
+				if err != nil {
+					continue
+				}
+				if !diklaim {
+					continue
+				}
+
+				status := "TERKIRIM"
+				if err := s.KirimEmail(item.Untuk, item.Pesan); err != nil {
+					status = "GAGAL"
+				}
+
+				s.repo.UbahStatus(ctx, item.ID, "DIPROSES", status)
+			}
+		}()
+	}
+
+	for _, item := range daftar {
+		jobs <- item
+	}
+	close(jobs)
+	wg.Wait()
 }
