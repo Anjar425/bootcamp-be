@@ -19,6 +19,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("gagal buka db: %v", err)
 	}
+	db.SetMaxOpenConns(10)
+	defer db.Close()
 
 	notifRepo := repository.NewNotifikasiRepository(db)
 	notifSvc := service.NewNotifikasiService(notifRepo)
