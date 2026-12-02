@@ -13,7 +13,7 @@ type PenerimaanRow struct {
 	Tgl      time.Time
 	Sts      string
 	Ket      sql.NullString
-	Total    float64
+	Total    string
 }
 
 type ItemPermintaan struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math/big"
 	"strconv"
 	"strings"
 	"time"
@@ -87,20 +88,23 @@ func (s *PenerimaanService) Simpan(ctx context.Context, req model.PenerimaanRequ
 		GudangID:   *req.GudangID,
 		Tgl:        dateFormat(tgl),
 		Sts:        "S",
-		Total:      strconv.FormatFloat(s.HitungTotal(req.Items), 'f', 2, 64),
+		Total:      s.HitungTotal(req.Items),
 		DibuatPada: time.Now().UTC().Format("2006-01-02T15:04:05-07:00"),
 	}, nil
 }
 
-func (s *PenerimaanService) HitungTotal(items []model.ItemPermintaan) float64 {
-	var total float64
+func (s *PenerimaanService) HitungTotal(items []model.ItemPermintaan) string {
+	total := new(big.Rat)
 	for _, it := range items {
 		if it.Jumlah == nil || it.Harga == nil {
 			continue
 		}
-		total += *it.Jumlah * *it.Harga
+		qty, _ := new(big.Rat).SetString(strconv.FormatFloat(*it.Jumlah, 'g', 14, 64))
+		harga, _ := new(big.Rat).SetString(strconv.FormatFloat(*it.Harga, 'g', 14, 64))
+		sub, _ := new(big.Rat).SetString(new(big.Rat).Mul(qty, harga).FloatString(2))
+		total.Add(total, sub)
 	}
-	return total
+	return total.FloatString(2)
 }
 
 func penerimaanMapping(rows []model.PenerimaanRow) []model.PenerimaanResponse {
@@ -114,7 +118,7 @@ func penerimaanMapping(rows []model.PenerimaanRow) []model.PenerimaanResponse {
 			Tgl:      dateFormat(row.Tgl),
 			Sts:      row.Sts,
 			Ket:      nullStringPtr(row.Ket),
-			Total:    strconv.FormatFloat(row.Total, 'f', 2, 64),
+			Total:    row.Total,
 		})
 	}
 	return hasil
