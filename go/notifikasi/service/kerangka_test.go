@@ -60,7 +60,7 @@ func TestKasus1(t *testing.T) {
 					t.Fatalf("status %d tidak boleh dianggap terkirim", tt.status)
 				}
 
-				if errors.Is(err, errBelumTerkirim) {
+				if errors.Is(err, model.ErrBelumTerkirim) {
 					t.Errorf("status %d tidak boleh dianggap aman dikirim ulang: %v", tt.status, err)
 				}
 			}
@@ -126,7 +126,7 @@ func TestKasus2(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Errorf("error = %v, harusnya context.Canceled", err)
 		}
-		if !errors.Is(err, errBelumTerkirim) {
+		if !errors.Is(err, model.ErrBelumTerkirim) {
 			t.Errorf("error = %v, harusnya errBelumTerkirim", err)
 		}
 	})

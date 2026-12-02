@@ -34,6 +34,8 @@ func main() {
 	notifSvc := service.NewNotifikasiService(ctx, notifRepo)
 	notifCtrl := controller.NewNotifikasiController(notifSvc)
 
+	notifSvc.RunAutomatic(5 * time.Second)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /proses", notifCtrl.HandleProses)
 
@@ -47,12 +49,6 @@ func main() {
 		LogPekerja(fmt.Sprintf("go-notifikasi berjalan di :%s", port))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server berhenti: %v", err)
-		}
-	}()
-
-	go func() {
-		if err := notifSvc.ProsesPeriode(ctx); err != nil {
-			log.Printf("lanjutkan pengingat tertunda: %v", err)
 		}
 	}()
 
