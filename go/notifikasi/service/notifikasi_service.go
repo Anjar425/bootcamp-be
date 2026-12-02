@@ -17,12 +17,10 @@ import (
 )
 
 const (
-	maxWorker  = 10
-	batasKirim = 4 * time.Second
-	batasDB    = 2 * time.Second
+	maxWorkers = 10
+	sendLimit  = 4 * time.Second
+	dbLimit    = 2 * time.Second
 )
-
-var errBelumTerkirim = errors.New("email belum terkirim")
 
 type NotifikasiService struct {
 	ctx  context.Context
@@ -36,6 +34,10 @@ func NewNotifikasiService(ctx context.Context, repo *repository.NotifikasiReposi
 }
 
 func (s *NotifikasiService) ProsesPeriode(ctx context.Context) error {
+	if s.ctx.Err() != nil {
+		return model.ErrSedangBerhenti
+	}
+
 	daftar, err := s.repo.DaftarMenunggu(ctx)
 	if err != nil {
 		return err
@@ -45,7 +47,7 @@ func (s *NotifikasiService) ProsesPeriode(ctx context.Context) error {
 		defer s.wg.Done()
 		s.runWorker(s.ctx, daftar)
 	}()
-
+	
 	return nil
 }
 
@@ -61,7 +63,7 @@ func (s *NotifikasiService) KirimEmail(ctx context.Context, untuk, pesan string)
 
 	for {
 		if err := ctx.Err(); err != nil {
-			return fmt.Errorf("%w: %w", errBelumTerkirim, err)
+			return fmt.Errorf("%w: %w", model.ErrBelumTerkirim, err)
 		}
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, gwURL+"/kirim", bytes.NewReader(body))
@@ -97,7 +99,7 @@ func (s *NotifikasiService) runWorker(ctx context.Context, daftar []model.Notifi
 	jobs := make(chan model.Notifikasi)
 	var wg sync.WaitGroup
 
-	for range maxWorker {
+	for range maxWorkers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -106,7 +108,7 @@ func (s *NotifikasiService) runWorker(ctx context.Context, daftar []model.Notifi
 					continue
 				}
 
-				dbCtx, cancel := context.WithTimeout(context.Background(), batasDB)
+				dbCtx, cancel := context.WithTimeout(context.Background(), dbLimit)
 				diklaim, err := s.repo.UbahStatus(dbCtx, item.ID, "MENUNGGU", "DIPROSES")
 				cancel()
 				if err != nil {
@@ -117,18 +119,18 @@ func (s *NotifikasiService) runWorker(ctx context.Context, daftar []model.Notifi
 					continue
 				}
 
-				kirimCtx, cancel := context.WithTimeout(context.Background(), batasKirim)
+				kirimCtx, cancel := context.WithTimeout(context.Background(), sendLimit)
 				err = s.KirimEmail(kirimCtx, item.Untuk, item.Pesan)
 				cancel()
 
 				status := "TERKIRIM"
-				if errors.Is(err, errBelumTerkirim) {
+				if errors.Is(err, model.ErrBelumTerkirim) {
 					status = "MENUNGGU"
 				} else if err != nil {
 					status = "GAGAL"
 				}
 
-				dbCtx, cancel = context.WithTimeout(context.Background(), batasDB)
+				dbCtx, cancel = context.WithTimeout(context.Background(), dbLimit)
 				if _, err := s.repo.UbahStatus(dbCtx, item.ID, "DIPROSES", status); err != nil {
 					log.Printf("notifikasi %d: gagal ubah status DIPROSES -> %s: %v", item.ID, status, err)
 				}
@@ -137,16 +139,53 @@ func (s *NotifikasiService) runWorker(ctx context.Context, daftar []model.Notifi
 		}()
 	}
 
-bagikan:
+share:
 	for _, item := range daftar {
 		select {
 		case <-ctx.Done():
-			break bagikan
+			break share
 		case jobs <- item:
 		}
 	}
 	close(jobs)
 	wg.Wait()
+}
+
+func (s *NotifikasiService) RunAutomatic(interval time.Duration) {
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			s.processOnce()
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+}
+
+func (s *NotifikasiService) processOnce() {
+	if s.ctx.Err() != nil {
+		return
+	}
+	dbCtx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+	daftar, err := s.repo.DaftarMenunggu(dbCtx)
+	cancel()
+	if err != nil {
+		if s.ctx.Err() == nil {
+			log.Printf("ambil notifikasi MENUNGGU: %v", err)
+		}
+		return
+	}
+	if len(daftar) == 0 {
+		return
+	}
+	log.Printf("memproses %d notifikasi MENUNGGU", len(daftar))
+	s.runWorker(s.ctx, daftar)
 }
 
 func (s *NotifikasiService) Wait() {
