@@ -35,14 +35,10 @@ func (e ErrValidasi) Error() string {
 
 type PenerimaanService struct {
 	penerimaanRepo *repository.PenerimaanRepository
-	saldoRepo      *repository.SaldoRepository
 }
 
-func NewPenerimaanService(penerimaanRepo *repository.PenerimaanRepository, saldoRepo *repository.SaldoRepository) *PenerimaanService {
-	return &PenerimaanService{
-		penerimaanRepo: penerimaanRepo,
-		saldoRepo:      saldoRepo,
-	}
+func NewPenerimaanService(penerimaanRepo *repository.PenerimaanRepository) *PenerimaanService {
+	return &PenerimaanService{penerimaanRepo: penerimaanRepo}
 }
 
 func (s *PenerimaanService) Daftar(ctx context.Context, limit int) ([]model.PenerimaanResponse, error) {
@@ -71,6 +67,19 @@ func (s *PenerimaanService) Simpan(ctx context.Context, req model.PenerimaanRequ
 	if err := s.ValidateItems(req.Items); err != nil {
 		return model.PenerimaanCreateResponse{}, err
 	}
+
+	for _, item := range req.Items {
+		if err := s.ValidateItemBarang(item); err != nil {
+			return model.PenerimaanCreateResponse{}, err
+		}
+		if err := s.ValidateItemJumlah(item); err != nil {
+			return model.PenerimaanCreateResponse{}, err
+		}
+		if err := s.ValidateItemHarga(item); err != nil {
+			return model.PenerimaanCreateResponse{}, err
+		}
+	}
+
 	ids, err := s.petaBarang(ctx, req.Items)
 	if err != nil {
 		return model.PenerimaanCreateResponse{}, err
@@ -96,11 +105,11 @@ func (s *PenerimaanService) Simpan(ctx context.Context, req model.PenerimaanRequ
 func (s *PenerimaanService) HitungTotal(items []model.ItemPermintaan) string {
 	total := new(big.Rat)
 	for _, it := range items {
-		if it.Jumlah == nil || it.Harga == nil {
-			continue
-		}
-		qty, _ := new(big.Rat).SetString(strconv.FormatFloat(*it.Jumlah, 'g', 14, 64))
-		harga, _ := new(big.Rat).SetString(strconv.FormatFloat(*it.Harga, 'g', 14, 64))
+		j, _ := it.Jumlah.Float64()
+		h, _ := it.Harga.Float64()
+
+		qty, _ := new(big.Rat).SetString(strconv.FormatFloat(j, 'g', 14, 64))
+		harga, _ := new(big.Rat).SetString(strconv.FormatFloat(h, 'g', 14, 64))
 		sub, _ := new(big.Rat).SetString(new(big.Rat).Mul(qty, harga).FloatString(2))
 		total.Add(total, sub)
 	}
@@ -184,13 +193,13 @@ func (s *PenerimaanService) ValidateItemJumlah(item model.ItemPermintaan) error 
 	if item.Jumlah == nil {
 		return ErrValidasi{Pesan: "Jumlah pada setiap baris wajib diisi."}
 	}
-	if *item.Jumlah < 0.0 {
+	j, err := item.Jumlah.Float64()
+	if err != nil || j <= 0 {
 		return ErrValidasi{Pesan: "Jumlah harus lebih dari 0."}
 	}
-	if *item.Jumlah > 999999 {
+	if j > 999999 {
 		return ErrValidasi{Pesan: "Jumlah maksimal 999.999 per baris."}
 	}
-
 	return nil
 }
 
@@ -198,10 +207,11 @@ func (s *PenerimaanService) ValidateItemHarga(item model.ItemPermintaan) error {
 	if item.Harga == nil {
 		return ErrValidasi{Pesan: "Harga pada setiap baris wajib diisi."}
 	}
-	if *item.Harga < 0.0 {
+	h, err := item.Harga.Float64()
+	if err != nil || h < 0 {
 		return ErrValidasi{Pesan: "Harga harus lebih dari 0."}
 	}
-	if *item.Harga > 999999 {
+	if h > 999999 {
 		return ErrValidasi{Pesan: "Harga maksimal 999.999 per baris."}
 	}
 	return nil

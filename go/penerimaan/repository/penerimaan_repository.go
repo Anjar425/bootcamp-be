@@ -124,10 +124,12 @@ func (r *PenerimaanRepository) InsertPenerimaan(ctx context.Context, req model.P
 	for i, it := range req.Items {
 		jumlah, harga := "0", "0"
 		if it.Jumlah != nil {
-			jumlah = strconv.FormatFloat(*it.Jumlah, 'g', 14, 64)
+			j, _ := it.Jumlah.Float64()
+			jumlah = strconv.FormatFloat(j, 'g', 14, 64)
 		}
 		if it.Harga != nil {
-			harga = strconv.FormatFloat(*it.Harga, 'g', 14, 64)
+			h, _ := it.Harga.Float64()
+			harga = strconv.FormatFloat(h, 'g', 14, 64)
 		}
 
 		if err := r.InsertDetail(ctx, tx, id, ids[i], jumlah, harga); err != nil {

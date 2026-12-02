@@ -54,8 +54,8 @@ func main() {
 	defer db.Close()
 
 	penerimaanRepo := repository.NewPenerimaanRepository(db)
-	saldoRepo := repository.NewSaldoRepository(db)
-	penerimaanSvc := service.NewPenerimaanService(penerimaanRepo, saldoRepo)
+	// saldoRepo := repository.NewSaldoRepository(db)
+	penerimaanSvc := service.NewPenerimaanService(penerimaanRepo)
 	penerimaanCtrl := controller.NewPenerimaanController(penerimaanSvc)
 
 	mux := http.NewServeMux()

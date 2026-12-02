@@ -2,6 +2,7 @@ package model
 
 import (
 	"database/sql"
+	"encoding/json"
 	"time"
 )
 
@@ -17,9 +18,9 @@ type PenerimaanRow struct {
 }
 
 type ItemPermintaan struct {
-	KdBrg  any      `json:"kd_brg"`
-	Jumlah *float64 `json:"jumlah"`
-	Harga  *float64 `json:"harga"`
+	KdBrg  any          `json:"kd_brg"`
+	Jumlah *json.Number `json:"jumlah"`
+	Harga  *json.Number `json:"harga"`
 }
 
 type PenerimaanRequest struct {
