@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"sync"
@@ -70,6 +71,7 @@ func (s *NotifikasiService) runWorker(daftar []model.Notifikasi) {
 			for item := range jobs {
 				diklaim, err := s.repo.UbahStatus(ctx, item.ID, "MENUNGGU", "DIPROSES")
 				if err != nil {
+					log.Printf("notifikasi %d: gagal klaim MENUNGGU -> DIPROSES: %v", item.ID, err)
 					continue
 				}
 				if !diklaim {
@@ -81,7 +83,9 @@ func (s *NotifikasiService) runWorker(daftar []model.Notifikasi) {
 					status = "GAGAL"
 				}
 
-				s.repo.UbahStatus(ctx, item.ID, "DIPROSES", status)
+				if _, err := s.repo.UbahStatus(ctx, item.ID, "DIPROSES", status); err != nil {
+					log.Printf("notifikasi %d: gagal ubah status DIPROSES -> %s: %v", item.ID, status, err)
+				}
 			}
 		}()
 	}
