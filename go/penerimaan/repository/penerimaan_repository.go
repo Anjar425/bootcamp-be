@@ -154,7 +154,7 @@ func (r *PenerimaanRepository) InsertHeader(ctx context.Context, tx *sql.Tx, id 
 	return err
 }
 
-func (r *PenerimaanRepository) InsertDetail(ctx context.Context, tx *sql.Tx, penerimaanID, barangID int, jumlah, harga float64) error {
+func (r *PenerimaanRepository) InsertDetail(ctx context.Context, tx *sql.Tx, penerimaanID, barangID int, jumlah, harga string) error {
 	query := `
         INSERT INTO penerimaan_detail
             (penerimaan_id, kd_brg, jumlah, harga)
