@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"sync"
@@ -109,6 +110,7 @@ func (s *NotifikasiService) runWorker(ctx context.Context, daftar []model.Notifi
 				diklaim, err := s.repo.UbahStatus(dbCtx, item.ID, "MENUNGGU", "DIPROSES")
 				cancel()
 				if err != nil {
+					log.Printf("notifikasi %d: gagal klaim MENUNGGU -> DIPROSES: %v", item.ID, err)
 					continue
 				}
 				if !diklaim {
@@ -127,9 +129,10 @@ func (s *NotifikasiService) runWorker(ctx context.Context, daftar []model.Notifi
 				}
 
 				dbCtx, cancel = context.WithTimeout(context.Background(), batasDB)
-				s.repo.UbahStatus(dbCtx, item.ID, "DIPROSES", status)
+				if _, err := s.repo.UbahStatus(dbCtx, item.ID, "DIPROSES", status); err != nil {
+					log.Printf("notifikasi %d: gagal ubah status DIPROSES -> %s: %v", item.ID, status, err)
+				}
 				cancel()
-
 			}
 		}()
 	}

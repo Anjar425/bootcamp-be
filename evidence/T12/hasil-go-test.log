@@ -1,0 +1,33 @@
+?   	go-notifikasi	[no test files]
+?   	go-notifikasi/controller	[no test files]
+?   	go-notifikasi/model	[no test files]
+?   	go-notifikasi/repository	[no test files]
+=== RUN   TestKasus1
+    kerangka_test.go:13: belum diisi
+--- SKIP: TestKasus1 (0.00s)
+=== RUN   TestKasus2
+    kerangka_test.go:20: belum diisi
+--- SKIP: TestKasus2 (0.00s)
+=== RUN   TestKasus3
+    kerangka_test.go:27: belum diisi
+--- SKIP: TestKasus3 (0.00s)
+=== RUN   TestKasus4
+    kerangka_test.go:34: belum diisi
+--- SKIP: TestKasus4 (0.00s)
+=== RUN   TestKasus5
+    kerangka_test.go:41: belum diisi
+--- SKIP: TestKasus5 (0.00s)
+=== RUN   TestKasus6
+    kerangka_test.go:48: belum diisi
+--- SKIP: TestKasus6 (0.00s)
+=== RUN   TestKasus7
+    kerangka_test.go:55: belum diisi
+--- SKIP: TestKasus7 (0.00s)
+=== RUN   TestKasus8
+    kerangka_test.go:62: belum diisi
+--- SKIP: TestKasus8 (0.00s)
+=== RUN   TestWorkerPool
+    notifikasi_service_test.go:77: notifikasi=300 puncak_kirim=10 puncak_koneksi_db=10
+--- PASS: TestWorkerPool (0.47s)
+PASS
+ok  	go-notifikasi/service	3.296s
