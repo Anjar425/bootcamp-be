@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"time"
 
 	"go-penerimaan/model"
@@ -22,7 +23,7 @@ func NewPenerimaanRepository(db *sql.DB) *PenerimaanRepository {
 func (r *PenerimaanRepository) Daftar(ctx context.Context, limit int) ([]model.PenerimaanRow, error) {
 	rows, err := r.DB.QueryContext(ctx, `
 		SELECT p.id, p.no_dok, p.vendor_id, p.gudang_id, p.tgl, p.sts, p.ket,
-		       COALESCE(SUM(COALESCE(d.jumlah, d.jml) * d.harga), 0) AS total
+		       COALESCE(SUM(COALESCE(d.jumlah, d.jml) * d.harga), 0)::numeric(16,2) AS total
 		FROM penerimaan p
 		LEFT JOIN penerimaan_detail d ON d.penerimaan_id = p.id
 		GROUP BY p.id
@@ -116,12 +117,12 @@ func (r *PenerimaanRepository) InsertPenerimaan(req model.PenerimaanRequest, tgl
 	}
 
 	for i, it := range req.Items {
-		var jumlah, harga float64
+		jumlah, harga := "0", "0"
 		if it.Jumlah != nil {
-			jumlah = *it.Jumlah
+			jumlah = strconv.FormatFloat(*it.Jumlah, 'g', 14, 64)
 		}
 		if it.Harga != nil {
-			harga = *it.Harga
+			harga = strconv.FormatFloat(*it.Harga, 'g', 14, 64)
 		}
 
 		if err := r.InsertDetail(tx, id, ids[i], jumlah, harga); err != nil {
@@ -143,7 +144,7 @@ func (r *PenerimaanRepository) InsertHeader(tx *sql.Tx, id int, noDok string, ve
 	return err
 }
 
-func (r *PenerimaanRepository) InsertDetail(tx *sql.Tx, penerimaanID, barangID int, jumlah, harga float64) error {
+func (r *PenerimaanRepository) InsertDetail(tx *sql.Tx, penerimaanID, barangID int, jumlah, harga string) error {
 	query := `
         INSERT INTO penerimaan_detail
             (penerimaan_id, kd_brg, jumlah, harga)
