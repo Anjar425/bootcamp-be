@@ -50,6 +50,12 @@ func main() {
 		}
 	}()
 
+	go func() {
+		if err := notifSvc.ProsesPeriode(ctx); err != nil {
+			log.Printf("lanjutkan pengingat tertunda: %v", err)
+		}
+	}()
+
 	<-ctx.Done()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 9*time.Second)
