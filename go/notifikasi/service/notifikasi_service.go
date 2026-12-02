@@ -4,23 +4,34 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"sync"
+	"time"
 
 	"go-notifikasi/model"
 	"go-notifikasi/repository"
 )
 
-const maxWorker = 10
+const (
+	maxWorker  = 10
+	batasKirim = 4 * time.Second
+	batasDB    = 2 * time.Second
+)
+
+var errBelumTerkirim = errors.New("email belum terkirim")
 
 type NotifikasiService struct {
+	ctx  context.Context
 	repo *repository.NotifikasiRepository
 	mu   sync.Mutex
+	wg   sync.WaitGroup
 }
 
-func NewNotifikasiService(repo *repository.NotifikasiRepository) *NotifikasiService {
-	return &NotifikasiService{repo: repo}
+func NewNotifikasiService(ctx context.Context, repo *repository.NotifikasiRepository) *NotifikasiService {
+	return &NotifikasiService{ctx: ctx, repo: repo}
 }
 
 func (s *NotifikasiService) ProsesPeriode(ctx context.Context) error {
@@ -28,38 +39,60 @@ func (s *NotifikasiService) ProsesPeriode(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	go s.runWorker(daftar)
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		s.runWorker(s.ctx, daftar)
+	}()
+
 	return nil
 }
 
-func (s *NotifikasiService) KirimEmail(untuk string, pesan string) error {
+func (s *NotifikasiService) KirimEmail(ctx context.Context, untuk, pesan string) error {
 	gwURL := os.Getenv("GATEWAY_EMAIL_URL")
 	if gwURL == "" {
 		gwURL = "http://gateway-email:8090"
 	}
-	body, _ := json.Marshal(map[string]string{
-		"untuk": untuk,
-		"pesan": pesan,
-	})
+	body, err := json.Marshal(map[string]string{"untuk": untuk, "pesan": pesan})
+	if err != nil {
+		return err
+	}
 
 	for {
-		resp, err := http.DefaultClient.Post(gwURL+"/kirim", "application/json", bytes.NewReader(body))
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("%w: %w", errBelumTerkirim, err)
+		}
+
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, gwURL+"/kirim", bytes.NewReader(body))
 		if err != nil {
-			continue
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return fmt.Errorf("kirim ke gateway: %w", err)
 		}
 		_ = resp.Body.Close()
-		if resp.StatusCode == http.StatusServiceUnavailable {
-			continue
+
+		if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
+			return nil
 		}
-		return nil
+		if resp.StatusCode != http.StatusServiceUnavailable {
+			return fmt.Errorf("gateway membalas %s", resp.Status)
+		}
+
+		select {
+		case <-ctx.Done():
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
 }
 
-func (s *NotifikasiService) runWorker(daftar []model.Notifikasi) {
+func (s *NotifikasiService) runWorker(ctx context.Context, daftar []model.Notifikasi) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	ctx := context.Background()
 	jobs := make(chan model.Notifikasi)
 	var wg sync.WaitGroup
 
@@ -68,7 +101,13 @@ func (s *NotifikasiService) runWorker(daftar []model.Notifikasi) {
 		go func() {
 			defer wg.Done()
 			for item := range jobs {
-				diklaim, err := s.repo.UbahStatus(ctx, item.ID, "MENUNGGU", "DIPROSES")
+				if ctx.Err() != nil {
+					continue
+				}
+
+				dbCtx, cancel := context.WithTimeout(context.Background(), batasDB)
+				diklaim, err := s.repo.UbahStatus(dbCtx, item.ID, "MENUNGGU", "DIPROSES")
+				cancel()
 				if err != nil {
 					continue
 				}
@@ -76,19 +115,37 @@ func (s *NotifikasiService) runWorker(daftar []model.Notifikasi) {
 					continue
 				}
 
+				kirimCtx, cancel := context.WithTimeout(context.Background(), batasKirim)
+				err = s.KirimEmail(kirimCtx, item.Untuk, item.Pesan)
+				cancel()
+
 				status := "TERKIRIM"
-				if err := s.KirimEmail(item.Untuk, item.Pesan); err != nil {
+				if errors.Is(err, errBelumTerkirim) {
+					status = "MENUNGGU"
+				} else if err != nil {
 					status = "GAGAL"
 				}
 
-				s.repo.UbahStatus(ctx, item.ID, "DIPROSES", status)
+				dbCtx, cancel = context.WithTimeout(context.Background(), batasDB)
+				s.repo.UbahStatus(dbCtx, item.ID, "DIPROSES", status)
+				cancel()
+
 			}
 		}()
 	}
 
+bagikan:
 	for _, item := range daftar {
-		jobs <- item
+		select {
+		case <-ctx.Done():
+			break bagikan
+		case jobs <- item:
+		}
 	}
 	close(jobs)
 	wg.Wait()
+}
+
+func (s *NotifikasiService) Wait() {
+	s.wg.Wait()
 }
