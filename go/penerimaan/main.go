@@ -53,6 +53,8 @@ func main() {
 	}
 	defer db.Close()
 
+	secret := getEnv("AUTH_SHARED_SECRET", "rahasia-sesi-inventori-2026")
+
 	penerimaanRepo := repository.NewPenerimaanRepository(db)
 	// saldoRepo := repository.NewSaldoRepository(db)
 	penerimaanSvc := service.NewPenerimaanService(penerimaanRepo)
@@ -67,5 +69,5 @@ func main() {
 		port = "8082"
 	}
 	log.Printf("go-penerimaan berjalan di :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, middleware.LogPermintaan(mux)))
+	log.Fatal(http.ListenAndServe(":"+port, middleware.LogPermintaan(middleware.Auth(secret, mux))))
 }
