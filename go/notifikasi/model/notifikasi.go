@@ -11,4 +11,5 @@ type Notifikasi struct {
 var (
 	ErrBelumTerkirim  = errors.New("email belum terkirim")
 	ErrSedangBerhenti = errors.New("layanan sedang berhenti")
+	ErrDitolakGateway = errors.New("gateway menolak")
 )
