@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -47,7 +49,7 @@ func (s *NotifikasiService) ProsesPeriode(ctx context.Context) error {
 		defer s.wg.Done()
 		s.runWorker(s.ctx, daftar)
 	}()
-	
+
 	return nil
 }
 
@@ -76,13 +78,15 @@ func (s *NotifikasiService) KirimEmail(ctx context.Context, untuk, pesan string)
 		if err != nil {
 			return fmt.Errorf("kirim ke gateway: %w", err)
 		}
+
+		isi, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		_ = resp.Body.Close()
 
 		if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
 			return nil
 		}
 		if resp.StatusCode != http.StatusServiceUnavailable {
-			return fmt.Errorf("gateway membalas %s", resp.Status)
+			return fmt.Errorf("%w: %s: %s", model.ErrDitolakGateway, resp.Status, strings.TrimSpace(string(isi)))
 		}
 
 		select {
@@ -109,7 +113,7 @@ func (s *NotifikasiService) runWorker(ctx context.Context, daftar []model.Notifi
 				}
 
 				dbCtx, cancel := context.WithTimeout(context.Background(), dbLimit)
-				diklaim, err := s.repo.UbahStatus(dbCtx, item.ID, "MENUNGGU", "DIPROSES")
+				diklaim, err := s.repo.UbahStatus(dbCtx, item.ID, "MENUNGGU", "DIPROSES", "")
 				cancel()
 				if err != nil {
 					log.Printf("notifikasi %d: gagal klaim MENUNGGU -> DIPROSES: %v", item.ID, err)
@@ -123,15 +127,15 @@ func (s *NotifikasiService) runWorker(ctx context.Context, daftar []model.Notifi
 				err = s.KirimEmail(kirimCtx, item.Untuk, item.Pesan)
 				cancel()
 
-				status := "TERKIRIM"
+				status, penyebab := "TERKIRIM", ""
 				if errors.Is(err, model.ErrBelumTerkirim) {
 					status = "MENUNGGU"
 				} else if err != nil {
-					status = "GAGAL"
+					status, penyebab = "GAGAL", err.Error()
 				}
 
 				dbCtx, cancel = context.WithTimeout(context.Background(), dbLimit)
-				if _, err := s.repo.UbahStatus(dbCtx, item.ID, "DIPROSES", status); err != nil {
+				if _, err := s.repo.UbahStatus(dbCtx, item.ID, "DIPROSES", status, penyebab); err != nil {
 					log.Printf("notifikasi %d: gagal ubah status DIPROSES -> %s: %v", item.ID, status, err)
 				}
 				cancel()

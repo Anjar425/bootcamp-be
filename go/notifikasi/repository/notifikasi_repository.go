@@ -38,9 +38,11 @@ func (r *NotifikasiRepository) DaftarMenunggu(ctx context.Context) ([]model.Noti
 	return hasil, rows.Err()
 }
 
-func (r *NotifikasiRepository) UbahStatus(ctx context.Context, id int, dari, ke string) (bool, error) {
+func (r *NotifikasiRepository) UbahStatus(ctx context.Context, id int, dari, ke, penyebab string) (bool, error) {
 	res, err := r.DB.ExecContext(ctx,
-		`UPDATE notifikasi SET status = $1 WHERE id = $2 AND status = $3`, ke, id, dari)
+		`UPDATE notifikasi SET status = $1, penyebab_gagal = NULLIF($4, '') WHERE id = $2 AND status = $3`,
+		ke, id, dari, penyebab)
+
 	if err != nil {
 		return false, err
 	}
