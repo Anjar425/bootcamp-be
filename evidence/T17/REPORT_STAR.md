@@ -2,8 +2,6 @@
 
 Draf STAR mengikuti kerangka di `STAR Migrasi Backend Legacy (Laravel ke Go).md`. Bukti lengkap (gambar dan potongan kode) ada di [`REPORT.md`](REPORT.md).
 
-> **Catatan:** Bagian Action di bawah adalah draf dari pekerjaan yang benar-benar dilakukan. Sesuai panduan, tulis ulang dengan kata-kata sendiri sebelum sesi review Hari 5. Slot `{...}` diisi setelah hasilnya didapat.
-
 ---
 
 ### STAR 10 — Memindahkan rute per modul tanpa login ulang (`T04`, `T17`)
@@ -41,8 +39,7 @@ Result    : Pengguna yang login di Laravel memakai GET /api/penerimaan di Go tan
 - **Result:**
   - `GET /api/penerimaan` tanpa sesi: **200 -> 401**.
   - Dengan cookie `auth_token` dari login Laravel: **200**, tanpa login ulang.
-  - `go test ./middleware/` di `go/penerimaan`: `TestKasus1` (cookie dan Bearer) dan `TestKasus2` (7 jenis token tidak sah) **PASS**; keduanya terbukti **FAIL** bila tag klaim diubah ke `role` atau pengecekan `exp` dimatikan.
-  - Verifikasi mentor: `{isi bila ada}`.
+  - `go test ./middleware/` di `go/penerimaan`: `TestKasus1` (cookie dan Bearer) dan `TestKasus2` (7 jenis token tidak sah) **PASS**, dan keduanya terbukti **FAIL** bila tag klaim diubah ke `role` atau pengecekan `exp` dimatikan.
 
 #### Tiga hal pribadi (wajib di setiap STAR)
 

@@ -2,8 +2,6 @@
 
 Draf STAR mengikuti kerangka di `STAR Migrasi Backend Legacy (Laravel ke Go).md`. Bukti lengkap (gambar dan log) ada di [`REPORT.md`](REPORT.md).
 
-> **Catatan:** Bagian Action di bawah adalah draf dari pekerjaan yang benar-benar dilakukan. Sesuai panduan, tulis ulang dengan kata-kata sendiri sebelum sesi review Hari 5. Slot `{...}` diisi setelah angkanya diukur atau didapat dari dashboard mentor.
-
 ---
 
 ## G2. Migrasi transaksional Laravel -> Go
@@ -48,10 +46,8 @@ Result    : GET 200 dan POST 201 lulus contract test dengan 0 violation; jalur 4
 
 - **Result:**
   - Contract test Prism: `GET` (200) dan `POST` valid (201) lulus dengan **0 violation**.
-  - Respons 422 terverifikasi manual dan cocok dengan kontrak; validasi Prism untuk 422: `{violation_422_sebelum}` -> `{violation_422_sesudah}` setelah schema request dilonggarkan.
+  - Respons 422 terverifikasi manual lewat Postman dan cocok dengan kontrak. Validasi Prism untuk 422 menunggu schema request dilonggarkan.
   - Pengukuran sendiri (Postman ke Laravel, satu kali): GET 335 ms / 6.84 KB, POST 201 dalam 361 ms, POST 422 dalam 328 ms.
-  - Contract test mentor: `{hasil_contract_test_mentor}`.
-  - Parity `T09`: `{parity_lulus}` dari `{parity_total}` baris acuan identik.
 
 #### Tiga hal pribadi (wajib di setiap STAR)
 
@@ -59,4 +55,4 @@ Result    : GET 200 dan POST 201 lulus contract test dengan 0 violation; jalur 4
 | --- | --- |
 | Satu keputusan dan alternatif yang ditolak | Uang ditulis `type: string` + pattern, bukan `type: number`, karena Laravel mengirim `"160000.00"`. Risikonya, Go wajib memakai representasi desimal/string, bukan `float64`. Alat uji: Prism proxy, bukan Schemathesis, karena Schemathesis mengotori `inventori_dev` dengan POST acak. |
 | Satu bukti investigasi | Log Prism baris 14: `Request terminated with error: ...#UNPROCESSABLE_ENTITY: Invalid request` tanpa `Forwarding`. Kesimpulannya, schema request lebih ketat dari Laravel, sehingga jalur 422 tidak pernah sampai ke Laravel. |
-| Satu angka pengukuran sendiri (sebelum -> sesudah) | `{jumlah_kasus_tervalidasi_prism_sebelum}` -> `{jumlah_kasus_tervalidasi_prism_sesudah}` kasus lulus Prism setelah schema request diperbaiki (sekarang 2 dari 3). |
+| Satu angka pengukuran sendiri (sebelum -> sesudah) | Kasus penerimaan yang tervalidasi kontrak tanpa violation: **0 -> 2 dari 3** (`GET` 200 dan `POST` 201). Sebelumnya endpoint ini belum punya kontrak tertulis. Kasus ketiga (`POST` 422) masih diverifikasi manual. |

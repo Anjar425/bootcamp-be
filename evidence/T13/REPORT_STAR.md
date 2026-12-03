@@ -2,8 +2,6 @@
 
 Draf STAR mengikuti kerangka di `STAR Migrasi Backend Legacy (Laravel ke Go).md`. Bukti lengkap (gambar dan log) ada di [`REPORT.md`](REPORT.md).
 
-
-
 ## G3. Konkurensi & I/O di Go
 
 ### STAR 8 — Restart aman di tengah pengiriman (`T13`)

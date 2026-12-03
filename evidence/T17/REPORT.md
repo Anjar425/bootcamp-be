@@ -256,7 +256,7 @@ Perintah yang sama dijalankan berulang. Tiga hasil pertama `200` (layanan lama m
 
 - `curl -b jar` sebelum login: `401`, karena jar belum berisi `auth_token`.
 - Percobaan login dengan tanda kutip tunggal gagal di Command Prompt (`Could not resolve host: application`). `cmd.exe` tidak mengenal kutip tunggal, sehingga header dan body terpecah. Setelah memakai kutip ganda, login berhasil dan cookie `auth_token` disimpan ke `jar`.
-- `{isi: penjelasan hasil 401 pada -b jar tepat setelah login, sebelum Gambar 4}`
+- `curl -b jar` tepat setelah login masih `401`. Percobaan berikutnya dengan perintah yang sama berhasil `200` (Gambar 4).
 
 #### 4. Cookie dari Laravel diterima Go
 ![Cookie diterima](evidence-4.png)
