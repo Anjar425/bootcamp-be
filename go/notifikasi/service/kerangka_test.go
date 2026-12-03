@@ -5,12 +5,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"go-notifikasi/model"
 	"go-notifikasi/repository"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -315,14 +319,172 @@ func TestKasus4(t *testing.T) {
 // Uji pembatalan pengiriman saat gateway tiruan lambat melewati batas
 // context.WithTimeout (mengembalikan context.DeadlineExceeded).
 func TestKasus5(t *testing.T) {
-	t.Skip("belum diisi")
+	const lambat = 2 * time.Second
+
+	var dibatalkan, terkirim atomic.Int32
+	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		select {
+		case <-time.After(lambat):
+			terkirim.Add(1)
+			w.WriteHeader(http.StatusOK)
+		case <-r.Context().Done():
+			dibatalkan.Add(1)
+		}
+	}))
+	defer gw.Close()
+	t.Setenv("GATEWAY_EMAIL_URL", gw.URL)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	mulai := time.Now()
+	err := NewNotifikasiService(context.Background(), nil).KirimEmail(ctx, "user001", "Jadwal perawatan")
+	lama := time.Since(mulai)
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error = %v, harusnya context.DeadlineExceeded", err)
+	}
+	if !errors.Is(err, model.ErrBelumTerkirim) {
+		t.Errorf("error = %v, harusnya ErrBelumTerkirim agar dicoba ulang", err)
+	}
+	if lama > time.Second {
+		t.Errorf("KirimEmail baru kembali setelah %v, harusnya berhenti di batas 200ms", lama)
+	}
+
+	gw.Close()
+	if n := terkirim.Load(); n != 0 {
+		t.Errorf("gateway mencatat %d kiriman, harusnya 0 karena request dibatalkan", n)
+	}
+	if n := dibatalkan.Load(); n != 1 {
+		t.Errorf("gateway mencatat %d request dibatalkan, harusnya 1", n)
+	}
 }
 
 // T16 (Hari 4, Bonus — Worker Tergantung saat Gateway Lambat):
 // Uji timeout pada HTTP client saat server tiruan lambat sehingga worker tidak
 // menggantung tanpa batas.
 func TestKasus6(t *testing.T) {
-	t.Skip("belum diisi")
+	const (
+		lambat       = 2 * time.Second
+		batasRequest = 200 * time.Millisecond
+	)
+
+	t.Run("client bawaan punya timeout", func(t *testing.T) {
+		svc := NewNotifikasiService(context.Background(), nil)
+		if svc.client == nil || svc.client.Timeout <= 0 {
+			t.Fatal("http.Client layanan harus punya Timeout")
+		}
+		if svc.client.Timeout > sendLimit {
+			t.Errorf("Timeout client %v melebihi batas kirim %v", svc.client.Timeout, sendLimit)
+		}
+	})
+
+	t.Run("request lambat dibatalkan oleh Client.Timeout", func(t *testing.T) {
+		gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			select {
+			case <-time.After(lambat):
+				w.WriteHeader(http.StatusOK)
+			case <-r.Context().Done():
+			}
+		}))
+		defer gw.Close()
+		t.Setenv("GATEWAY_EMAIL_URL", gw.URL)
+
+		svc := NewNotifikasiService(context.Background(), nil)
+		svc.client = &http.Client{Timeout: batasRequest}
+
+		mulai := time.Now()
+		err := svc.KirimEmail(context.Background(), "user001", "Jadwal perawatan")
+		lama := time.Since(mulai)
+
+		var ne net.Error
+		if !errors.As(err, &ne) || !ne.Timeout() {
+			t.Fatalf("error = %v, harusnya timeout dari http.Client", err)
+		}
+		if !errors.Is(err, model.ErrBelumTerkirim) {
+			t.Errorf("error = %v, harusnya ErrBelumTerkirim agar dicoba ulang", err)
+		}
+		if lama > time.Second {
+			t.Errorf("KirimEmail baru kembali setelah %v, harusnya sekitar %v", lama, batasRequest)
+		}
+	})
+
+	t.Run("alamat lambat tidak menahan alamat lain", func(t *testing.T) {
+		var mu sync.Mutex
+		diterima := map[string]int{}
+		gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if strings.HasPrefix(body["untuk"], "lambat") {
+				select {
+				case <-time.After(lambat):
+				case <-r.Context().Done():
+					return
+				}
+			}
+			mu.Lock()
+			diterima[body["untuk"]]++
+			mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer gw.Close()
+		t.Setenv("GATEWAY_EMAIL_URL", gw.URL)
+
+		var daftar []model.Notifikasi
+		for i := 1; i <= 10; i++ {
+			daftar = append(daftar, model.Notifikasi{ID: i, Untuk: fmt.Sprintf("lambat%02d", i), Pesan: "Jadwal"})
+		}
+		for i := 11; i <= 50; i++ {
+			daftar = append(daftar, model.Notifikasi{ID: i, Untuk: fmt.Sprintf("user%03d", i), Pesan: "Jadwal"})
+		}
+
+		dbTiruan := &koneksiTiruan{}
+		db := sql.OpenDB(dbTiruan)
+		db.SetMaxOpenConns(10)
+		defer db.Close()
+
+		svc := NewNotifikasiService(context.Background(), repository.NewNotifikasiRepository(db))
+		svc.client = &http.Client{Timeout: batasRequest}
+
+		mulai := time.Now()
+		svc.runWorker(context.Background(), daftar)
+		lama := time.Since(mulai)
+
+		if lama >= lambat {
+			t.Errorf("runWorker selesai setelah %v, harusnya jauh di bawah %v (tidak menunggu gateway lambat)", lama, lambat)
+		}
+
+		akhir := dbTiruan.statusAkhir()
+		for _, n := range daftar {
+			got := akhir[int64(n.ID)]
+			if strings.HasPrefix(n.Untuk, "lambat") {
+				if got[0] != "MENUNGGU" {
+					t.Errorf("%s tercatat %q, harusnya MENUNGGU (dicoba ulang)", n.Untuk, got[0])
+				}
+				continue
+			}
+			if got[0] != "TERKIRIM" {
+				t.Errorf("%s tercatat %q, harusnya TERKIRIM", n.Untuk, got[0])
+			}
+		}
+
+		gw.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		for untuk, n := range diterima {
+			if strings.HasPrefix(untuk, "lambat") {
+				t.Errorf("%s tercatat diterima gateway padahal request sudah timeout", untuk)
+			} else if n != 1 {
+				t.Errorf("%s diterima %d kali, harusnya 1", untuk, n)
+			}
+		}
+		if len(diterima) != 40 {
+			t.Errorf("gateway menerima %d alamat normal, harusnya 40", len(diterima))
+		}
+		t.Logf("50 notifikasi (10 lambat) selesai dalam %v", lama.Round(time.Millisecond))
+	})
 }
 
 // T21 (Hari 5, Bonus — Retry Banjir & Readiness Probe):
