@@ -2,8 +2,6 @@
 
 Draf STAR mengikuti kerangka di `STAR Migrasi Backend Legacy (Laravel ke Go).md`. Bukti lengkap (gambar dan log) ada di [`REPORT.md`](REPORT.md).
 
-> **Catatan:** Bagian Action di bawah adalah draf dari pekerjaan yang benar-benar dilakukan. Sesuai panduan, tulis ulang dengan kata-kata sendiri sebelum sesi review Hari 5. Slot `{...}` diisi setelah angkanya diukur atau didapat dari dashboard mentor.
-
 ---
 
 ## G3. Konkurensi & I/O di Go
@@ -42,7 +40,6 @@ Result    : Puncak koneksi turun dari 63 menjadi 10 (11 termasuk sesi psql peman
   - Puncak koneksi `inventori_dev` saat proses: **63 -> 11** (10 koneksi layanan + 1 sesi `psql` pemantau); tidak ada lagi `too many clients`.
   - `go test ./...` di `go/notifikasi`: `TestWorkerPool` (300 notifikasi, puncak kirim 10, puncak koneksi DB 10) **PASS**.
   - Uji beban lokal: 3000 notifikasi, gateway menerima 3000 kiriman untuk 118 alamat, sama dengan `TERKIRIM` per alamat di DB (0 hilang, 0 ganda).
-  - Tes beban mentor: `{notif_total}` notifikasi diproses dengan maksimal `{koneksi_db}` koneksi database.
 
 #### Tiga hal pribadi (wajib di setiap STAR)
 

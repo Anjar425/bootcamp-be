@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -25,14 +26,19 @@ const (
 )
 
 type NotifikasiService struct {
-	ctx  context.Context
-	repo *repository.NotifikasiRepository
-	mu   sync.Mutex
-	wg   sync.WaitGroup
+	ctx    context.Context
+	repo   *repository.NotifikasiRepository
+	client *http.Client
+	mu     sync.Mutex
+	wg     sync.WaitGroup
 }
 
 func NewNotifikasiService(ctx context.Context, repo *repository.NotifikasiRepository) *NotifikasiService {
-	return &NotifikasiService{ctx: ctx, repo: repo}
+	return &NotifikasiService{
+		ctx:    ctx,
+		repo:   repo,
+		client: &http.Client{Timeout: sendLimit},
+	}
 }
 
 func (s *NotifikasiService) ProsesPeriode(ctx context.Context) error {
@@ -74,8 +80,12 @@ func (s *NotifikasiService) KirimEmail(ctx context.Context, untuk, pesan string)
 		}
 		req.Header.Set("Content-Type", "application/json")
 
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := s.client.Do(req)
 		if err != nil {
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				return fmt.Errorf("%w: %w", model.ErrBelumTerkirim, err)
+			}
 			return fmt.Errorf("kirim ke gateway: %w", err)
 		}
 

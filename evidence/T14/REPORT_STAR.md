@@ -2,8 +2,6 @@
 
 Draf STAR mengikuti kerangka di `STAR Migrasi Backend Legacy (Laravel ke Go).md`. Bukti lengkap (gambar dan potongan kode) ada di [`REPORT.md`](REPORT.md).
 
-> **Catatan:** Bagian Action di bawah adalah draf dari pekerjaan yang benar-benar dilakukan. Sesuai panduan, tulis ulang dengan kata-kata sendiri sebelum sesi review Hari 5. Draf ini melengkapi STAR 7 bagian `T12` di `evidence/T12/REPORT_STAR.md`.
-
 ---
 
 ## G3. Konkurensi & I/O di Go
