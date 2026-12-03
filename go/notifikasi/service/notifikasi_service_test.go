@@ -88,6 +88,15 @@ func catatPuncak(puncak *atomic.Int32, n int32) {
 
 type koneksiTiruan struct {
 	buka, puncak atomic.Int32
+
+	mu    sync.Mutex
+	akhir map[int64][2]string 
+}
+
+func (k *koneksiTiruan) statusAkhir() map[int64][2]string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.akhir
 }
 
 func (k *koneksiTiruan) Connect(context.Context) (driver.Conn, error) {
@@ -108,7 +117,15 @@ func (k *koneksiTiruan) Close() error {
 	return nil
 }
 
-func (k *koneksiTiruan) ExecContext(context.Context, string, []driver.NamedValue) (driver.Result, error) {
+func (k *koneksiTiruan) ExecContext(_ context.Context, _ string, args []driver.NamedValue) (driver.Result, error) {
 	time.Sleep(2 * time.Millisecond)
+	if len(args) == 4 && args[2].Value == "DIPROSES" {
+		k.mu.Lock()
+		if k.akhir == nil {
+			k.akhir = map[int64][2]string{}
+		}
+		k.akhir[args[1].Value.(int64)] = [2]string{args[0].Value.(string), args[3].Value.(string)}
+		k.mu.Unlock()
+	}
 	return driver.RowsAffected(1), nil
 }
