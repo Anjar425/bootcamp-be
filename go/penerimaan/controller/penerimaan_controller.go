@@ -4,9 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 
-	"go-penerimaan/model"
 	"go-penerimaan/service"
 )
 
@@ -23,16 +21,14 @@ func (c *PenerimaanController) DaftarPenerimaan(w http.ResponseWriter, r *http.R
 	w.Header().Set("X-Backend", "go")
 
 	limit := 50
-	if lStr := r.URL.Query().Get("limit"); lStr != "" {
-		if v, err := strconv.Atoi(lStr); err == nil && v > 0 && v <= 500 {
-			limit = v
-		}
+	if q := r.URL.Query(); q.Has("limit") {
+		limit = service.PHPInt(service.CleanInput(q.Get("limit")))
 	}
+	limit = min(limit, 200)
 
 	hasil, err := c.svc.Daftar(r.Context(), limit)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		_ = json.NewEncoder(w).Encode(map[string]string{"message": "Terjadi kesalahan server"})
+		writeError(w, http.StatusInternalServerError, "Terjadi kesalahan server")
 		return
 	}
 
@@ -43,36 +39,28 @@ func (c *PenerimaanController) SimpanPenerimaan(w http.ResponseWriter, r *http.R
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Backend", "go")
 
-	var req model.PenerimaanRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// Body yang bukan JSON dianggap kosong, seperti Laravel.
+	var input map[string]any
+	dec := json.NewDecoder(r.Body)
+	dec.UseNumber()
+	_ = dec.Decode(&input)
 
-		status, pesan := http.StatusUnprocessableEntity, "Item penerimaan wajib diisi"
-
-		var errTipe *json.UnmarshalTypeError
-		if errors.As(err, &errTipe) && errTipe.Field != "" && errTipe.Field != "items" {
-			status = http.StatusBadRequest
-			pesan = "Tipe data " + errTipe.Field + " tidak valid"
-		}
-
-		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(map[string]string{"message": pesan})
-		return
-	}
-
-	resp, err := c.svc.Simpan(r.Context(), req)
+	resp, err := c.svc.Simpan(r.Context(), input)
 	if err != nil {
-		status, pesan := http.StatusInternalServerError, "Terjadi kesalahan server"
-
 		var errVal service.ErrValidasi
 		if errors.As(err, &errVal) {
-			status, pesan = http.StatusUnprocessableEntity, errVal.Pesan
+			writeError(w, http.StatusUnprocessableEntity, errVal.Pesan)
+			return
 		}
-
-		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(map[string]string{"message": pesan})
+		writeError(w, http.StatusInternalServerError, "Terjadi kesalahan server")
 		return
 	}
 
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"message": message})
 }

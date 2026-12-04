@@ -3,12 +3,12 @@ package service
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
-	"math/big"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"go-penerimaan/model"
 	"go-penerimaan/repository"
@@ -50,70 +50,60 @@ func (s *PenerimaanService) Daftar(ctx context.Context, limit int) ([]model.Pene
 	return penerimaanMapping(rows), nil
 }
 
-func (s *PenerimaanService) Simpan(ctx context.Context, req model.PenerimaanRequest) (model.PenerimaanCreateResponse, error) {
-	if err := s.ValidateVendor(ctx, req.VendorID); err != nil {
-		return model.PenerimaanCreateResponse{}, err
-	}
-	if err := s.ValidateGudang(ctx, req.GudangID); err != nil {
-		return model.PenerimaanCreateResponse{}, err
-	}
-	tgl, err := ParseTanggal(&req.Tgl)
-	if err != nil {
-		return model.PenerimaanCreateResponse{}, err
-	}
-	if req.Ket != nil && utf8.RuneCountInString(*req.Ket) > 200 {
-		return model.PenerimaanCreateResponse{}, ErrValidasi{Pesan: "Keterangan maksimal 200 karakter."}
-	}
-	if err := s.ValidateItems(req.Items); err != nil {
-		return model.PenerimaanCreateResponse{}, err
+func (s *PenerimaanService) Simpan(ctx context.Context, input map[string]any) (model.PenerimaanCreateResponse, error) {
+	input, _ = CleanInput(input).(map[string]any)
+
+	items, ok := input["items"].([]any)
+	if !ok || len(items) == 0 {
+		return model.PenerimaanCreateResponse{}, ErrValidasi{Pesan: "Item penerimaan wajib diisi"}
 	}
 
-	for _, item := range req.Items {
-		if err := s.ValidateItemBarang(item); err != nil {
-			return model.PenerimaanCreateResponse{}, err
-		}
-		if err := s.ValidateItemJumlah(item); err != nil {
-			return model.PenerimaanCreateResponse{}, err
-		}
-		if err := s.ValidateItemHarga(item); err != nil {
-			return model.PenerimaanCreateResponse{}, err
-		}
+	p := repository.NewPenerimaan{
+		VendorID: PHPInt(input["vendor_id"]),
+		GudangID: PHPInt(input["gudang_id"]),
+		Tgl:      time.Now().Format("2006-01-02"),
+	}
+	if v, ok := input["tgl"]; ok {
+		p.Tgl = NormalizeDate(PHPString(v))
+	}
+	if v, ok := input["no_dok"]; ok {
+		noDok := PHPString(v)
+		p.NoDok = &noDok
+	}
+	if v := input["ket"]; v != nil {
+		ket := PHPString(v)
+		p.Ket = &ket
 	}
 
-	ids, err := s.petaBarang(ctx, req.Items)
-	if err != nil {
-		return model.PenerimaanCreateResponse{}, err
+	for _, it := range items {
+		item, _ := it.(map[string]any)
+		kdBrg, ok := item["kd_brg"]
+		if !ok {
+			p.Items = append(p.Items, repository.NewItem{Invalid: true})
+			continue
+		}
+		p.Items = append(p.Items, repository.NewItem{
+			KdBrg:  PHPInt(kdBrg),
+			Jumlah: stringOr(item["jumlah"], "0"),
+			Harga:  stringOr(item["harga"], "0"),
+		})
 	}
 
-	id, noDok, err := s.penerimaanRepo.InsertPenerimaan(ctx, req, tgl, ids)
+	hasil, err := s.penerimaanRepo.InsertPenerimaan(ctx, p)
 	if err != nil {
 		return model.PenerimaanCreateResponse{}, err
 	}
 
 	return model.PenerimaanCreateResponse{
-		ID:         id,
-		NoDok:      noDok,
-		VendorID:   *req.VendorID,
-		GudangID:   *req.GudangID,
-		Tgl:        dateFormat(tgl),
+		ID:         hasil.ID,
+		NoDok:      hasil.NoDok,
+		VendorID:   p.VendorID,
+		GudangID:   p.GudangID,
+		Tgl:        hasil.Tgl,
 		Sts:        "S",
-		Total:      s.HitungTotal(req.Items),
-		DibuatPada: time.Now().UTC().Format("2006-01-02T15:04:05-07:00"),
+		Total:      hasil.Total,
+		DibuatPada: time.Now().Format("2006-01-02T15:04:05-07:00"),
 	}, nil
-}
-
-func (s *PenerimaanService) HitungTotal(items []model.ItemPermintaan) string {
-	total := new(big.Rat)
-	for _, it := range items {
-		j, _ := it.Jumlah.Float64()
-		h, _ := it.Harga.Float64()
-
-		qty, _ := new(big.Rat).SetString(strconv.FormatFloat(j, 'g', 14, 64))
-		harga, _ := new(big.Rat).SetString(strconv.FormatFloat(h, 'g', 14, 64))
-		sub, _ := new(big.Rat).SetString(new(big.Rat).Mul(qty, harga).FloatString(2))
-		total.Add(total, sub)
-	}
-	return total.FloatString(2)
 }
 
 func penerimaanMapping(rows []model.PenerimaanRow) []model.PenerimaanResponse {
@@ -125,7 +115,7 @@ func penerimaanMapping(rows []model.PenerimaanRow) []model.PenerimaanResponse {
 			VendorID: row.VendorID,
 			GudangID: row.GudangID,
 			Tgl:      dateFormat(row.Tgl),
-			Sts:      row.Sts,
+			Sts:      strings.TrimSpace(row.Sts),
 			Ket:      nullStringPtr(row.Ket),
 			Total:    row.Total,
 		})
@@ -133,146 +123,81 @@ func penerimaanMapping(rows []model.PenerimaanRow) []model.PenerimaanResponse {
 	return hasil
 }
 
-// Validator
-func (s *PenerimaanService) ValidateVendor(ctx context.Context, vendorId *int) error {
-	if vendorId == nil {
-		return ErrValidasi{Pesan: "Vendor wajib dipilih."}
-	}
-
-	exists, err := s.penerimaanRepo.CheckVendor(ctx, *vendorId)
-	if exists == false || err != nil {
-		return ErrValidasi{Pesan: "Vendor tidak dikenal."}
-	}
-
-	return nil
-}
-
-func (s *PenerimaanService) ValidateGudang(ctx context.Context, gudangId *int) error {
-	if gudangId == nil {
-		return ErrValidasi{Pesan: "Gudang wajib dipilih."}
-	}
-
-	exists, err := s.penerimaanRepo.CheckGudang(ctx, *gudangId)
-	if exists == false || err != nil {
-		return ErrValidasi{Pesan: "Gudang tidak dikenal."}
-	}
-
-	return nil
-}
-
-func (s *PenerimaanService) ValidateTanggal(tgl *string) error {
-	if tgl == nil {
-		return ErrValidasi{Pesan: "Tanggal wajib diisi."}
-	}
-
-	if _, err := time.Parse("2006-01-02", *tgl); err != nil {
-		return ErrValidasi{Pesan: "Tanggal harus berformat tahun-bulan-hari."}
-	}
-
-	return nil
-}
-
-// Validate Item
-func (s *PenerimaanService) ValidateItems(items []model.ItemPermintaan) error {
-	if len(items) == 0 {
-		return ErrValidasi{Pesan: "Isi minimal satu baris barang."}
-	}
-
-	return nil
-}
-
-func (s *PenerimaanService) ValidateItemBarang(item model.ItemPermintaan) error {
-	if item.KdBrg == nil {
-		return ErrValidasi{Pesan: "Kode barang pada setiap baris wajib diisi."}
-	}
-
-	return nil
-}
-
-func (s *PenerimaanService) ValidateItemJumlah(item model.ItemPermintaan) error {
-	if item.Jumlah == nil {
-		return ErrValidasi{Pesan: "Jumlah pada setiap baris wajib diisi."}
-	}
-	j, err := item.Jumlah.Float64()
-	if err != nil || j <= 0 {
-		return ErrValidasi{Pesan: "Jumlah harus lebih dari 0."}
-	}
-	if j > 999999 {
-		return ErrValidasi{Pesan: "Jumlah maksimal 999.999 per baris."}
-	}
-	return nil
-}
-
-func (s *PenerimaanService) ValidateItemHarga(item model.ItemPermintaan) error {
-	if item.Harga == nil {
-		return ErrValidasi{Pesan: "Harga pada setiap baris wajib diisi."}
-	}
-	h, err := item.Harga.Float64()
-	if err != nil || h < 0 {
-		return ErrValidasi{Pesan: "Harga harus lebih dari 0."}
-	}
-	if h > 999999 {
-		return ErrValidasi{Pesan: "Harga maksimal 999.999 per baris."}
-	}
-	return nil
-}
-
-func ParseTanggal(tgl *string) (time.Time, error) {
-	if tgl == nil || strings.TrimSpace(*tgl) == "" {
-		return time.Time{}, ErrValidasi{Pesan: "Tanggal wajib diisi."}
-	}
-	for _, format := range []string{"2006-01-02", "02/01/2006"} {
-		if hasil, err := time.Parse(format, *tgl); err == nil {
-			return hasil, nil
+func CleanInput(v any) any {
+	switch x := v.(type) {
+	case string:
+		x = strings.TrimSpace(x)
+		if x == "" {
+			return nil
+		}
+		return x
+	case map[string]any:
+		for k, val := range x {
+			x[k] = CleanInput(val)
+		}
+	case []any:
+		for i, val := range x {
+			x[i] = CleanInput(val)
 		}
 	}
-	return time.Time{}, ErrValidasi{Pesan: "Tanggal harus berformat tahun-bulan-hari."}
+	return v
 }
 
-func (s *PenerimaanService) petaBarang(ctx context.Context, items []model.ItemPermintaan) ([]int, error) {
-	ids := make([]int, 0, len(items))
+var dmyDate = regexp.MustCompile(`^(\d{2})/(\d{2})/(\d{4})$`)
 
-	for i, it := range items {
-		var id int
-
-		switch v := it.KdBrg.(type) {
-		case int:
-			id = v
-		case float64:
-			id = int(v)
-			if float64(id) != v {
-				return nil, ErrValidasi{Pesan: fmt.Sprintf("ID barang pada item %d harus integer", i)}
-			}
-		case string:
-			n, err := strconv.Atoi(strings.TrimSpace(v))
-			if err != nil {
-				return nil, ErrValidasi{Pesan: fmt.Sprintf("ID barang tidak valid: %s", v)}
-			}
-			id = n
-		default:
-			return nil, ErrValidasi{Pesan: fmt.Sprintf("Tipe ID barang tidak valid pada item %d", i)}
-		}
-
-		if id <= 0 {
-			return nil, ErrValidasi{Pesan: "ID barang harus lebih dari 0"}
-		}
-
-		ids = append(ids, id)
+func NormalizeDate(s string) string {
+	m := dmyDate.FindStringSubmatch(s)
+	if m == nil {
+		return s
 	}
+	d, _ := strconv.Atoi(m[1])
+	mon, _ := strconv.Atoi(m[2])
+	y, _ := strconv.Atoi(m[3])
+	return time.Date(y, time.Month(mon), d, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
+}
 
-	ada, err := s.penerimaanRepo.CheckKodeBarang(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
+var leadingNumber = regexp.MustCompile(`^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?`)
 
-	var hilang []string
-	for _, id := range ids {
-		if !ada[id] {
-			hilang = append(hilang, strconv.Itoa(id))
+func PHPInt(v any) int {
+	switch x := v.(type) {
+	case string:
+		f, _ := strconv.ParseFloat(leadingNumber.FindString(x), 64)
+		return int(f)
+	case json.Number:
+		f, _ := x.Float64()
+		return int(f)
+	case bool:
+		if x {
+			return 1
 		}
 	}
-	if len(hilang) > 0 {
-		return nil, ErrValidasi{Pesan: "Kode barang tidak ditemukan: " + strings.Join(hilang, ", ")}
+	return 0
+}
+
+func PHPString(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case json.Number:
+		if !strings.ContainsAny(string(x), ".eE") {
+			return string(x)
+		}
+		f, _ := x.Float64()
+		return strconv.FormatFloat(f, 'f', -1, 64)
+	case bool:
+		if x {
+			return "1"
+		}
+		return ""
 	}
-	return ids, nil
+	return fmt.Sprint(v)
+}
+
+func stringOr(v any, def string) string {
+	if v == nil {
+		return def
+	}
+	return PHPString(v)
 }

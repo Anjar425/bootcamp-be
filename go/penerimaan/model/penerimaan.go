@@ -2,7 +2,6 @@ package model
 
 import (
 	"database/sql"
-	"encoding/json"
 	"time"
 )
 
@@ -15,21 +14,6 @@ type PenerimaanRow struct {
 	Sts      string
 	Ket      sql.NullString
 	Total    string
-}
-
-type ItemPermintaan struct {
-	KdBrg  any          `json:"kd_brg"`
-	Jumlah *json.Number `json:"jumlah"`
-	Harga  *json.Number `json:"harga"`
-}
-
-type PenerimaanRequest struct {
-	NoDok    string           `json:"no_dok"`
-	VendorID *int             `json:"vendor_id"`
-	GudangID *int             `json:"gudang_id"`
-	Tgl      string           `json:"tgl"`
-	Ket      *string          `json:"ket"`
-	Items    []ItemPermintaan `json:"items"`
 }
 
 type PenerimaanResponse struct {
