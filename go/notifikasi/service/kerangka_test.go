@@ -485,6 +485,64 @@ func TestKasus6(t *testing.T) {
 		}
 		t.Logf("50 notifikasi (10 lambat) selesai dalam %v", lama.Round(time.Millisecond))
 	})
+
+	t.Run("satu alamat lambat dengan banyak baris dilewati setelah timeout", func(t *testing.T) {
+		const slowAddr = "user050"
+		var slowHits atomic.Int32
+		gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["untuk"] == slowAddr {
+				slowHits.Add(1)
+				select {
+				case <-time.After(lambat):
+				case <-r.Context().Done():
+					return
+				}
+			}
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer gw.Close()
+		t.Setenv("GATEWAY_EMAIL_URL", gw.URL)
+
+		var daftar []model.Notifikasi
+		for i := 1; i <= 300; i++ {
+			untuk := fmt.Sprintf("user%03d", 100+i)
+			if i%10 == 1 {
+				untuk = slowAddr
+			}
+			daftar = append(daftar, model.Notifikasi{ID: i, Untuk: untuk, Pesan: "Jadwal"})
+		}
+
+		dbTiruan := &koneksiTiruan{}
+		db := sql.OpenDB(dbTiruan)
+		db.SetMaxOpenConns(10)
+		defer db.Close()
+
+		svc := NewNotifikasiService(context.Background(), repository.NewNotifikasiRepository(db))
+		svc.client = &http.Client{Timeout: batasRequest}
+
+		mulai := time.Now()
+		svc.runWorker(context.Background(), daftar)
+		lama := time.Since(mulai)
+
+
+		if n := slowHits.Load(); n > maxWorkers {
+			t.Errorf("gateway menerima %d request untuk %s, harusnya paling banyak %d (sisanya dilewati)", n, slowAddr, maxWorkers)
+		}
+
+		akhir := dbTiruan.statusAkhir()
+		for _, n := range daftar {
+			want := "TERKIRIM"
+			if n.Untuk == slowAddr {
+				want = "MENUNGGU"
+			}
+			if got := akhir[int64(n.ID)][0]; got != want && !(n.Untuk == slowAddr && got == "") {
+				t.Errorf("notifikasi %d (%s) tercatat %q, harusnya %s", n.ID, n.Untuk, got, want)
+			}
+		}
+		t.Logf("300 notifikasi (30 ke %s) selesai dalam %v, %d request lambat", slowAddr, lama.Round(time.Millisecond), slowHits.Load())
+	})
 }
 
 // T21 (Hari 5, Bonus — Retry Banjir & Readiness Probe):

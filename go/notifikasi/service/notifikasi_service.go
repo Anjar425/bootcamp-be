@@ -21,7 +21,7 @@ import (
 
 const (
 	maxWorkers = 10
-	sendLimit  = 4 * time.Second
+	sendLimit  = 2 * time.Second
 	dbLimit    = 2 * time.Second
 )
 
@@ -112,6 +112,7 @@ func (s *NotifikasiService) runWorker(ctx context.Context, daftar []model.Notifi
 
 	jobs := make(chan model.Notifikasi)
 	var wg sync.WaitGroup
+	var slowAddrs sync.Map
 
 	for range maxWorkers {
 		wg.Add(1)
@@ -119,6 +120,9 @@ func (s *NotifikasiService) runWorker(ctx context.Context, daftar []model.Notifi
 			defer wg.Done()
 			for item := range jobs {
 				if ctx.Err() != nil {
+					continue
+				}
+				if _, slow := slowAddrs.Load(item.Untuk); slow {
 					continue
 				}
 
@@ -140,6 +144,7 @@ func (s *NotifikasiService) runWorker(ctx context.Context, daftar []model.Notifi
 				status, penyebab := "TERKIRIM", ""
 				if errors.Is(err, model.ErrBelumTerkirim) {
 					status = "MENUNGGU"
+					slowAddrs.Store(item.Untuk, true)
 				} else if err != nil {
 					status, penyebab = "GAGAL", err.Error()
 				}
